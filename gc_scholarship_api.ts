@@ -403,7 +403,7 @@ async function start(req: Request, body: Record<string, unknown>) {
   if (!demo) {
     if (w.phase === "before") return fail("not_open", "The test has not started yet.", 403);
     if (w.phase === "entry_closed") {
-      return fail("entry_closed", "Entry to the test has closed. The last start time was 4:30 PM.", 403);
+      return fail("entry_closed", "Entry to the test has closed. The last start time was 9:30 PM.", 403);
     }
     if (w.phase === "closed") return fail("closed", "This test is now closed.", 403);
   }
@@ -611,7 +611,7 @@ async function result(body: Record<string, unknown>) {
 
   // Same rule as `status`: a rehearsal attempt is not the student's result.
   // Without this, a team member who dry-ran the demo would be shown their
-  // practice score as their real one on 21 October.
+  // practice score as their real one when results go out.
   if (att && att.is_demo === true && !(await isDemo(body))) att = null;
   if (!att) return fail("no_attempt", "We could not find a test attempt for this number.", 404);
   if (att.status === "in_progress") {
