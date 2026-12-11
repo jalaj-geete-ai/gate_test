@@ -1741,7 +1741,7 @@ function openResultPopup(r, fire) {
   var prize = r.prize || {};
   var kind = prize.kind;
   var first = (r.name || '').split(' ')[0];
-  var winner = (kind === 'full' || kind === 'win60' || kind === 'offer60');
+  var winner = (kind === 'full' || kind === 'win50' || kind === 'offer60');
 
   var bimg = $('rp-banner');
   if (kind === 'full' && prize.banner) {
@@ -1765,7 +1765,7 @@ function openResultPopup(r, fire) {
     pr.innerHTML = '<div class="rp-prize win"><h4>100% Scholarship &#127942;</h4>'
       + '<p>Your entire Nurses to Germany Programme fee is waived. <b>Enrol within 3 days</b> of the announcement to claim it. '
       + 'Our team will reach out on your registered number.</p></div>';
-  } else if (kind === 'win60') {
+  } else if (kind === 'win50') {
     pr.innerHTML = '<div class="rp-prize win"><h4>You have won a &#8377;50,000 scholarship &#127942;</h4>'
       + '<p>Your rank places you in <b>ranks 4&ndash;10</b>. &#8377;50,000 is taken off your listed Programme fee. '
       + '<b>Enrol within 3 days</b> of the announcement to claim it.</p></div>';
