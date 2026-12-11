@@ -160,6 +160,30 @@ must never be shown a breakdown that contradicts the official score.
 If a future sitting is marked offline the same way, this keeps working with no
 change — but any new analytics must filter on `marked_online` too.
 
+## Swapping the question bank between sittings
+
+The paper lives in `scholarship_questions`, and `buildPaper` draws from the
+rows where `active` is true. To put a new paper in:
+
+```sql
+update scholarship_questions set active = false where active;
+-- then insert the new set with active = true
+```
+
+**Never delete the old rows.** `scholarship_attempts.question_ids` points at
+them by id, so deleting a retired question destroys the answersheet, the
+question analysis and the leaderboard of every sitting that used it. Retiring
+by flag costs nothing and keeps all of it readable from the sitting picker.
+
+The December set is coded `SCH-D16-01` … `SCH-D16-30`; October's is `SCH-01` …
+`SCH-30` and 90 older placeholders sit behind them, all inactive.
+
+Note that the bank holds **exactly** `questions_per_paper` questions, so every
+student sees all 30. What differs between two students is the order of the
+questions and the order of the options within each, which is what
+`option_order` records per attempt. Put more than 30 active rows in and the
+paper becomes a genuine random subset.
+
 ## Leads and signups are not the same thing
 
 A **lead** is a person. It is unique on phone number and lives forever: the
