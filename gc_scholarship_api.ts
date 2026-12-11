@@ -403,7 +403,7 @@ async function start(req: Request, body: Record<string, unknown>) {
   if (!demo) {
     if (w.phase === "before") return fail("not_open", "The test has not started yet.", 403);
     if (w.phase === "entry_closed") {
-      return fail("entry_closed", "Entry to the test has closed. The last start time was 9:30 PM.", 403);
+      return fail("entry_closed", "Entry to the test has closed. The last start time was 11:00 PM.", 403);
     }
     if (w.phase === "closed") return fail("closed", "This test is now closed.", 403);
   }
@@ -680,7 +680,12 @@ async function result(body: Record<string, unknown>) {
     }
   }
 
-  // Prize band -> what the result popup offers.
+  // Prize band -> what the result popup offers. The `win60` and `offer60`
+  // names are historical: the ranks 4-10 scholarship is 50,000, not the 60,000
+  // it was when these were coined. They are wire identifiers shared with the
+  // `scholarship_ranks` view and the page, so they are left alone — the amount
+  // lives in the copy, and renaming them in only two of the three places would
+  // silently drop the prize for exactly the students who won it.
   let prize: Record<string, unknown> | null = null;
   if (band === "top3") {
     prize = { kind: "full", banner };

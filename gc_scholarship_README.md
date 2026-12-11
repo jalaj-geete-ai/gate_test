@@ -1,10 +1,12 @@
 # Scholarship Test — Global Careers by Testbook
 
-Landing page, test engine and anti-cheat for the scholarship test on
-**Sunday 18 October 2026, 2:00–5:00 PM IST**.
+Landing page, test engine and anti-cheat for the scholarship test. The current
+sitting is **Wednesday 16 December 2026, 6:00–11:30 PM IST**, with results on
+**Saturday 19 December at 12:00 PM IST**. It ran once before, on 18 October
+2026; see "One attempt per student, per test" for how the two are kept apart.
 
 * Top 3 → 100% scholarship (free programme)
-* Ranks 4–10 → ₹60,000 off
+* Ranks 4–10 → ₹50,000 off
 
 | File | What it is |
 |---|---|
@@ -339,7 +341,7 @@ used the letters and is unaffected.
 With exactly 30 questions and 30 served, every student sits the same paper.
 **Keep it that way.** This was decided on fairness grounds: drawing a random
 subset from a larger pool means two students are scored against different
-questions, and with a ₹60,000 scholarship on the line the student who happened
+questions, and with a ₹50,000 scholarship on the line the student who happened
 to draw the harder set has a real grievance. One paper for everyone removes
 that argument entirely.
 
@@ -362,11 +364,17 @@ decision rules out. If the pool ever does need to grow, raise
 Everything is config, not code. Change a row in `scholarship_config` and it
 takes effect within 30 seconds — no redeploy.
 
+The timestamps below are the **16 December 2026 sitting**. They are the live
+values at the time of writing, not fixed settings — the authority is always the
+`scholarship_config` table itself, so read it rather than this page if the two
+disagree.
+
 | Key | Value | Meaning |
 |---|---|---|
-| `window_open_utc` | `2026-10-18T08:30:00Z` | 2:00 PM IST |
-| `window_entry_utc` | `2026-10-18T11:00:00Z` | 4:30 PM IST — last moment anyone may *start* |
-| `window_close_utc` | `2026-10-18T11:30:00Z` | 5:00 PM IST — hard close, everything auto-submits |
+| `test_session` | `2026-12-16` | Which test an attempt belongs to; scopes the one-attempt rule and every reporting view |
+| `window_open_utc` | `2026-12-16T12:30:00Z` | 6:00 PM IST |
+| `window_entry_utc` | `2026-12-16T17:30:00Z` | 11:00 PM IST — last moment anyone may *start* |
+| `window_close_utc` | `2026-12-16T18:00:00Z` | 11:30 PM IST — hard close, everything auto-submits |
 | `duration_minutes` | `30` | Per-student clock |
 | `questions_per_paper` | `30` | Drawn from the active pool |
 | `marks_correct` / `marks_wrong` | `4` / `-1` | Unanswered always scores 0 |
@@ -375,8 +383,8 @@ takes effect within 30 seconds — no redeploy.
 | `max_leads_per_device` | `3` | Registrations per device |
 | `max_leads_per_ip_hour` | `30` | Loose on purpose — college labs share one IP |
 | `registration_open` | `true` | Set `false` to close the form |
-| `results_visible_utc` | `2026-10-21T08:30:00Z` | Wed 21 Oct, 2:00 PM IST — marks and key unlock |
-| `winners_announce_utc` | `2026-10-21T08:30:00Z` | Wed 21 Oct, 2:00 PM IST — winners on WhatsApp |
+| `results_visible_utc` | `2026-12-19T06:30:00Z` | Sat 19 Dec, 12:00 PM IST — marks and key unlock |
+| `winners_announce_utc` | `2026-12-19T06:30:00Z` | Sat 19 Dec, 12:00 PM IST — winners on WhatsApp |
 | `whatsapp_community_url` | the invite link | Served to the page; rotate here if revoked |
 
 ```sql
