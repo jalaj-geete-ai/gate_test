@@ -72,15 +72,15 @@ input,textarea{user-select:text;-webkit-user-select:text}
    contrast, which is what keeps it legible on a phone in daylight. */
 .hero::before{
   content:"";position:absolute;inset:0;z-index:-2;
-  background:url('gc_bg_mobile.webp') center 28% / cover no-repeat;opacity:.34;
+  background:url('gc_bg_mobile.webp') center 28% / cover no-repeat;opacity:.62;
 }
 .hero::after{
   content:"";position:absolute;inset:0;z-index:-1;
-  background:linear-gradient(180deg,rgba(255,255,255,.80) 0%,rgba(255,255,255,.62) 38%,rgba(246,251,253,.93) 100%);
+  background:linear-gradient(180deg,rgba(255,255,255,.52) 0%,rgba(255,255,255,.38) 38%,rgba(246,251,253,.78) 100%);
 }
 @media (min-width:860px){
-  .hero::before{background-image:url('gc_bg_desktop.webp');background-position:center right;opacity:.40}
-  .hero::after{background:linear-gradient(180deg,rgba(255,255,255,.78) 0%,rgba(255,255,255,.58) 40%,rgba(246,251,253,.92) 100%)}
+  .hero::before{background-image:url('gc_bg_desktop.webp');background-position:center right;opacity:.68}
+  .hero::after{background:linear-gradient(180deg,rgba(255,255,255,.50) 0%,rgba(255,255,255,.34) 40%,rgba(246,251,253,.76) 100%)}
 }
 .pill{
   display:inline-block;background:#fff;border:1.5px solid var(--brand);
