@@ -75,12 +75,12 @@ the page shows.
 
 ## The dry run
 
-> **The dry run is shut down.** `demo_enabled` is `'false'` and the rehearsal
-> page is deleted, so nothing in this section is active. It is kept for the
-> next time you need one — and read the note on rotating `demo_key` before you
-> re-enable anything.
+> **The dry run is live again** for the 16 December sitting, at
+> `/scholarship-edom`. `demo_enabled` is `'true'` and `demo_key` was rotated
+> when it was revived, so the key shared before October no longer opens
+> anything. Set `demo_enabled` back to `'false'` on test day.
 
-`seminar-edom.html` was the rehearsal page. It is **generated** from
+`scholarship-edom.html` is the rehearsal page. It is **generated** from
 the live page rather than maintained by hand, so it always exercises exactly
 the code students will get:
 
@@ -160,6 +160,74 @@ must never be shown a breakdown that contradicts the official score.
 If a future sitting is marked offline the same way, this keeps working with no
 change — but any new analytics must filter on `marked_online` too.
 
+## Swapping the question bank between sittings
+
+The paper lives in `scholarship_questions`, and `buildPaper` draws from the
+rows where `active` is true. To put a new paper in:
+
+```sql
+update scholarship_questions set active = false where active;
+-- then insert the new set with active = true
+```
+
+**Never delete the old rows.** `scholarship_attempts.question_ids` points at
+them by id, so deleting a retired question destroys the answersheet, the
+question analysis and the leaderboard of every sitting that used it. Retiring
+by flag costs nothing and keeps all of it readable from the sitting picker.
+
+The December set is coded `SCH-D16-01` … `SCH-D16-30`; October's is `SCH-01` …
+`SCH-30` and 90 older placeholders sit behind them, all inactive.
+
+Note that the bank holds **exactly** `questions_per_paper` questions, so every
+student sees all 30. What differs between two students is the order of the
+questions and the order of the options within each, which is what
+`option_order` records per attempt. Put more than 30 active rows in and the
+paper becomes a genuine random subset.
+
+## Leads and signups are not the same thing
+
+A **lead** is a person. It is unique on phone number and lives forever: the
+same student sitting three scholarship tests is one lead.
+
+A **signup** is that person putting their hand up for **one sitting**, and it
+is what the dashboard counts. Without it the only question the data could
+answer was "how many people have ever registered", which after October was 885
+and had nothing to do with the December test.
+
+`scholarship_signups` is unique on `(lead_id, test_session)` and carries the
+context of that particular registration — ip, device id, fingerprint, user
+agent, utm and referrer — because a student who comes back in December may
+arrive from a different ad, on a different phone.
+
+`register()` writes one on every path, including the returning student who
+already has a lead. That is the case that used to write nothing at all, which
+is why December read zero while October's 885 sat in the same card.
+
+### Where the backfilled rows came from
+
+The table was created after two campaigns had already run, so its history is
+reconstructed. The `source` column says how, rather than letting inferred rows
+pass as observed ones:
+
+| `source` | Meaning |
+|---|---|
+| `live` | A real registration, recorded by the API as it happened. |
+| `backfill_attempt` | Derived from an attempt. Sitting the paper proves the signup; this is fact. |
+| `backfill_date` | Derived from the registration date. Only for registrations that never produced an attempt. |
+
+The date rule is safe here because the two campaigns are six weeks apart with
+nothing in between: 15–31 October, then 11 December. Anything before 1 November
+is October's. If a future campaign ran closer to the one before it that rule
+would not hold — but by then every row is `live` and the question does not
+arise.
+
+### First-touch attribution
+
+`utm_*` and the referrer are read on **page load** and remembered, not read at
+the moment of registering. Someone taps an ad, reads the page, leaves, and
+comes back the next day by typing the address; reading the query string at
+registration time would record that as `direct` and give the ad no credit.
+
 ## One attempt per student, per test
 
 Each attempt row carries a `test_session` — the config key of the test it
@@ -222,11 +290,9 @@ sits the real test, their attempt counts normally and the one-attempt rule
 applies to them as to anyone else, but the lead stays out of the CRM export.
 The `delete` above is the clean fix.
 
-## The admin dashboard
+## How the dashboard is gated
 
-`/gc-admin` on the same domain. Three tabs — leaderboard, every registration,
-and the tie groups that need a lucky draw — each sortable, searchable and
-exportable to CSV or Excel.
+`/gc-admin` on the same domain; its seven tabs are described above.
 
 It is gated on `scholarship_config.admin_key`, checked **server-side** in the
 `admin` action with a constant-time compare. The page never contains the key:
@@ -234,8 +300,8 @@ it asks whoever opens it and holds the answer in `sessionStorage`, so closing
 the tab forgets it. Rotate the key by updating that one config row; every open
 session is locked out at its next refresh.
 
-Everything the endpoint returns comes from the three reporting views, so demo
-rows are excluded there as everywhere else.
+Everything the endpoint returns comes from the reporting views, so demo rows
+are excluded there as everywhere else.
 
 ### Attempts that were never finished
 

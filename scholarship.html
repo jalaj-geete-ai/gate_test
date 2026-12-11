@@ -1199,7 +1199,7 @@ function doRegister() {
   busy(true, 'Registering you…');
   return api('register', {
     name: name, phone: phone, device_id: deviceId(), fp_hash: fingerprint(),
-    utm: utmParams()
+    utm: utmParams(), referrer: firstReferrer()
   }).then(function (r) {
     busy(false);
     if (!r.ok) {
@@ -1233,12 +1233,29 @@ function doRegister() {
     return false;
   });
 }
+/* First touch wins, and it is remembered. Someone taps an ad, reads the page,
+   leaves, and comes back the next day by typing the address -- without this the
+   registration lands as "direct" and the ad gets no credit for it. */
 function utmParams() {
-  var o = {}, q = new URLSearchParams(location.search);
+  var o = {}, q = new URLSearchParams(location.search), seen = false;
   ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'].forEach(function (k) {
-    if (q.get(k)) o[k] = q.get(k).slice(0, 80);
+    if (q.get(k)) { o[k] = q.get(k).slice(0, 80); seen = true; }
   });
-  return o;
+  var s = recall();
+  if (seen) { s.utm = o; store(s); return o; }
+  return (s.utm && typeof s.utm === 'object') ? s.utm : {};
+}
+/* Where they came from on the FIRST visit, for the same reason. */
+function firstReferrer() {
+  var s = recall();
+  if (!s.referrer) {
+    var r = '';
+    try { r = document.referrer || ''; } catch (e) { r = ''; }
+    if (r && r.indexOf(location.origin) === 0) r = '';
+    s.referrer = r.slice(0, 300) || 'none';
+    store(s);
+  }
+  return s.referrer === 'none' ? '' : s.referrer;
 }
 $('btn-register').addEventListener('click', doRegister);
 $('in-phone').addEventListener('keydown', function (e) { if (e.key === 'Enter') doRegister(); });
@@ -2148,6 +2165,10 @@ function claimTab() {
   var saved = recall();
   if (saved.name) $('in-name').value = saved.name;
   if (saved.phone) $('in-phone').value = saved.phone;
+
+  // Capture where this visit came from NOW, while the query string and the
+  // referrer still exist. By the time they register, both are usually gone.
+  utmParams(); firstReferrer();
 
   refreshStatus().then(function () {
     tickCountdown();

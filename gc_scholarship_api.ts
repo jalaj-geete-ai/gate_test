@@ -160,17 +160,17 @@ async function admin(body: Record<string, unknown>) {
   // to December, so without this October's 623 papers would be unreachable.
   const session = clean(body.session, 32) || current;
 
-  const [lead, att, allAtt, results, ties, leads,
+  const [att, allAtt, results, ties, leads,
          qstats, sstats, dstats, buckets, activity, integrity] = await Promise.all([
-    db.from("scholarship_leads").select("id,is_demo,registered_at"),
     db.from("scholarship_attempts")
       .select("status,submit_reason,score,is_demo,correct_count,wrong_count,unanswered_count,duration_seconds")
       .eq("test_session", session),
-    db.from("scholarship_attempts").select("test_session"),
+    db.from("scholarship_signups").select("test_session"),
     db.from("scholarship_results_all").select("*")
       .eq("test_session", session).order("rank", { ascending: true }),
     db.from("scholarship_tie_groups").select("*").order("rank", { ascending: true }),
-    db.from("scholarship_lead_export").select("*").order("registered_at", { ascending: false }),
+    db.from("scholarship_signup_export").select("*")
+      .eq("test_session", session).order("registered_at", { ascending: false }),
     db.from("scholarship_question_stats").select("*").eq("test_session", session),
     db.from("scholarship_subject_stats").select("*").eq("test_session", session),
     db.from("scholarship_difficulty_stats").select("*").eq("test_session", session),
@@ -180,7 +180,16 @@ async function admin(body: Record<string, unknown>) {
     db.from("scholarship_integrity_all").select("*").eq("test_session", session),
   ]);
 
-  const realLeads = (lead.data ?? []).filter((r) => r.is_demo !== true);
+  // Registrations FOR THIS SITTING, not every lead that ever existed: a student
+  // who sat October only counts here once they come back and register for
+  // December. These are the same rows the registrations tab lists, so the card
+  // and the table cannot drift apart.
+  const realLeads = leads.data ?? [];
+  // Registrations that landed in the last 24h -- the only number that moves
+  // while a campaign is still running and nobody has sat the paper yet.
+  const dayAgo = Date.now() - 86_400_000;
+  const last24 = realLeads.filter((r) =>
+    r.registered_at && new Date(r.registered_at).getTime() >= dayAgo).length;
   const realAtt = (att.data ?? []).filter((r) => r.is_demo !== true);
   const done = realAtt.filter((a) => a.status !== "in_progress");
   const scores = done.map((a) => a.score ?? 0);
@@ -192,8 +201,24 @@ async function admin(body: Record<string, unknown>) {
   // supervised offline sitting: the score is official, the breakdown is not
   // on file, and nothing here invents one.
   const online = done.filter((a) => a.correct_count !== null);
-  const sessions = [...new Set((allAtt.data ?? []).map((r) => r.test_session))]
-    .filter(Boolean).sort().reverse();
+  // The current sitting belongs in the list even when it has no signups and
+  // no papers yet -- otherwise the picker hides on the one sitting that is open.
+  const sessions = [...new Set([
+    current,
+    ...(allAtt.data ?? []).map((r) => r.test_session),
+  ])].filter(Boolean).sort().reverse();
+
+  // Where this sitting's registrations came from. Worth a card even before a
+  // single paper is sat -- during a campaign it is the only thing moving.
+  const srcCount: Record<string, number> = {};
+  for (const r of (leads.data ?? [])) {
+    const k = (r.utm_source as string) || "direct";
+    srcCount[k] = (srcCount[k] ?? 0) + 1;
+  }
+  const srcRows = Object.entries(srcCount)
+    .map(([source, count]) => ({ source, count }))
+    .sort((a, b) => b.count - a.count);
+  const topSource = srcRows.length ? srcRows[0].source : null;
 
   const sorted = [...scores].sort((a, b) => a - b);
   const pct = (p: number) =>
@@ -213,7 +238,10 @@ async function admin(body: Record<string, unknown>) {
       started: realAtt.length,
       in_progress: realAtt.length - done.length,
       submitted: done.length,
-      not_started: realLeads.length - realAtt.length,
+      not_started: Math.max(0, realLeads.length - realAtt.length),
+      registered_last_24h: last24,
+      sources: Object.keys(srcCount).length,
+      top_source: topSource,
       submitted_manually: by("manual"),
       auto_timer: by("timer"),
       auto_navigation: by("navigation"),
@@ -237,7 +265,7 @@ async function admin(body: Record<string, unknown>) {
     },
     leaderboard: results.data ?? [],
     tie_groups: ties.data ?? [],
-    registrations: leads.data ?? [],
+    registrations: leads.data ?? [], source_stats: srcRows,
     question_stats: qstats.data ?? [],
     subject_stats: sstats.data ?? [],
     difficulty_stats: dstats.data ?? [],
@@ -310,6 +338,31 @@ async function adminAnswersheet(body: Record<string, unknown>) {
 // register — create the lead. This is the lead-gen moment, so it stays as
 // forgiving as it can be while still throttling the obvious abuse.
 // ===========================================================================
+// A lead is the person, unique on phone forever. A signup is that person
+// putting their hand up for ONE sitting, and it is what the dashboard counts:
+// an October registration is not a December one. Writing it is best-effort --
+// a student who has reached this point is registered, and a failure to record
+// the per-sitting row must never turn them away.
+async function recordSignup(
+  req: Request, leadId: string, session: string,
+  body: Record<string, unknown>, demo: boolean,
+) {
+  try {
+    await db.from("scholarship_signups").upsert({
+      lead_id: leadId,
+      test_session: session,
+      register_ip: clientIp(req),
+      device_id: clean(body.device_id, 64) || null,
+      fp_hash: clean(body.fp_hash, 64) || null,
+      user_agent: clean(req.headers.get("user-agent"), 300),
+      utm: (body.utm && typeof body.utm === "object") ? body.utm : {},
+      referrer: clean(body.referrer, 300) || null,
+      is_demo: demo,
+      source: "live",
+    }, { onConflict: "lead_id,test_session", ignoreDuplicates: true });
+  } catch (_) { /* never block a registration on analytics */ }
+}
+
 async function register(req: Request, body: Record<string, unknown>) {
   const name = clean(body.name, 60);
   const phone = clean(body.phone, 10);
@@ -327,7 +380,7 @@ async function register(req: Request, body: Record<string, unknown>) {
   // back on test day from the same link. Hand back the same lead.
   const c = await config();
   const { data: existing } = await db
-    .from("scholarship_leads").select("id,name").eq("phone", phone).maybeSingle();
+    .from("scholarship_leads").select("id,name,is_demo").eq("phone", phone).maybeSingle();
 
   if (existing) {
     // Scoped to this test: an October attempt on this number is not a reason
@@ -335,6 +388,12 @@ async function register(req: Request, body: Record<string, unknown>) {
     const { data: att } = await db
       .from("scholarship_attempts").select("status,is_demo")
       .eq("lead_id", existing.id).eq("test_session", sessionKey(c)).maybeSingle();
+    // A returning student is only signed up for THIS sitting once they come
+    // back and register for it, which is what this call is.
+    if (!att && c.registration_open === "false") {
+      return fail("registration_closed", "Registration for this test has closed.", 403);
+    }
+    await recordSignup(req, existing.id, sessionKey(c), body, demo || existing.is_demo === true);
     const countsAgainstThem = !!att && (att.is_demo !== true || demo);
     return json({
       ok: true, lead_id: existing.id, name: existing.name, returning: true,
@@ -388,10 +447,12 @@ async function register(req: Request, body: Record<string, unknown>) {
   if (error?.code === "23505") {
     const { data: raced } = await db
       .from("scholarship_leads").select("id,name").eq("phone", phone).single();
+    await recordSignup(req, raced!.id, sessionKey(c), body, demo);
     return json({ ok: true, lead_id: raced!.id, name: raced!.name, returning: true });
   }
   if (error) return fail("db_error", "Could not complete registration. Please try again.", 500);
 
+  await recordSignup(req, lead.id, sessionKey(c), body, demo);
   return json({ ok: true, lead_id: lead.id, name: lead.name, returning: false });
 }
 

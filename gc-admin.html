@@ -124,6 +124,7 @@ tbody tr:last-child td{border-bottom:none}
 .split i{display:block;height:100%}
 .legend{display:flex;gap:15px;flex-wrap:wrap;font-size:12.5px;color:var(--text-2)}
 .legend i{width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:6px}
+.sesslabel{font-size:12px;color:#9fb3bd;margin-right:8px}
 .sessionsel{font-family:inherit;font-size:12.5px;font-weight:600;padding:5px 9px;border-radius:8px;
   border:1px solid #2C5160;background:#163742;color:#D6ECF2}
 
@@ -177,7 +178,7 @@ tbody tr:last-child td{border-bottom:none}
     <h1>Scholarship Test &mdash; Admin</h1>
     <div class="meta">
       <span id="phase"></span>
-      <select class="sessionsel" id="session" title="Which sitting to show"></select>
+      <span class="sesslabel" id="sesslabel"></span><select class="sessionsel" id="session" title="Which sitting to show"></select>
       <span id="stamp"></span>
       <button class="btn btn-g" id="refresh" style="padding:6px 12px;font-size:12.5px">Refresh</button>
       <button class="btn btn-g" id="logout" style="padding:6px 12px;font-size:12.5px">Lock</button>
@@ -281,7 +282,8 @@ var COLS = {
     { k: 'submitted_at', t: 'Submitted', fmt: 'time' },
     { k: 'utm_source', t: 'Source' },
     { k: 'utm_medium', t: 'Medium' },
-    { k: 'utm_campaign', t: 'Campaign' }
+    { k: 'utm_campaign', t: 'Campaign' },
+    { k: 'referrer', t: 'Came from' }
   ],
   questions: [
     { k: 'question_code', t: 'Code' },
@@ -458,17 +460,25 @@ function draw() {
 
 function paintStats() {
   var s = DATA.summary || {};
-  var cards = [
-    ['brand', s.registered, 'Registered'],
+  // Before anyone has sat the paper there are no marks, and eight cards
+  // reading "-" say nothing. While registration is running, show the funnel
+  // that is actually moving; switch to the marks once papers exist.
+  var cards = (s.started > 0) ? [
+    ['brand', s.registered, 'Registered for this test'],
     ['', s.started, 'Sat this test'],
     ['good', s.submitted, 'Submitted'],
     ['warn', s.in_progress, DATA.phase === 'open' ? 'Writing now' : 'Unfinished'],
-    ['', s.not_started, 'Never started'],
+    ['', s.not_started, 'Registered, never started'],
     ['good', s.highest, 'Highest score'],
     ['', s.average, 'Average'],
     ['', s.median, 'Median'],
     ['', s.avg_minutes, 'Avg minutes'],
     ['bad', (s.auto_strikes || 0) + (s.auto_navigation || 0) + (s.auto_timer || 0), 'Auto-submitted']
+  ] : [
+    ['brand', s.registered, 'Registered for this test'],
+    ['good', s.registered_last_24h, 'New in last 24h'],
+    ['', s.top_source || '\u2014', 'Top source'],
+    ['', s.sources || 0, 'Distinct sources']
   ];
   $('stats').innerHTML = cards.map(function (c) {
     var v = (c[1] === null || c[1] === undefined) ? '&mdash;' : c[1];
@@ -480,13 +490,18 @@ function paintStats() {
     + '"></span>' + ({ before: 'Not open', open: 'Test is LIVE', entry_closed: 'Entry closed',
         closed: 'Test closed' }[DATA.phase] || DATA.phase);
   $('stamp').textContent = 'Updated ' + ist(DATA.server_now);
+  var lbl = $('sesslabel');
+  if (lbl) {
+    lbl.textContent = 'Test of ' + (DATA.session || '')
+      + (DATA.session === DATA.current_session ? '' : ' (past sitting)');
+  }
 
   var sel = $('session'), list = DATA.sessions || [];
   sel.innerHTML = list.map(function (x) {
     return '<option value="' + esc(x) + '"' + (x === DATA.session ? ' selected' : '') + '>'
       + esc(x) + (x === DATA.current_session ? ' (current)' : '') + '</option>';
   }).join('');
-  sel.style.display = list.length > 1 ? '' : 'none';
+  sel.style.display = '';
   SESSION = DATA.session;
 
   // An attempt only closes itself when the browser is still alive to do it.
@@ -528,6 +543,30 @@ function renderInsights() {
   var s = DATA.summary || {}, out = '';
   var tc = s.total_correct || 0, tw = s.total_wrong || 0, tu = s.total_unanswered || 0;
   var tot = tc + tw + tu;
+
+  // Where this sitting's registrations came from. Shown first because during
+  // a campaign it is the only part of this page that is moving.
+  var src = DATA.source_stats || [];
+  if (src.length) {
+    var tots = src.reduce(function (t, r) { return t + r.count; }, 0);
+    out += panel('Where registrations came from',
+      'The ' + tots.toLocaleString('en-IN') + ' people registered for this sitting, by the '
+      + 'utm_source on the link they first arrived through. '
+      + (src.length === 1 && src[0].source === 'direct'
+          ? '<b>Everything reads as direct</b>, which means the links being shared carry no '
+            + 'utm parameters &mdash; tag them and this splits by channel.'
+          : ''),
+      src.map(function (r) {
+        return barRow(r.source, r.count, tots, r.count + ' (' + Math.round(100 * r.count / tots) + '%)');
+      }).join(''));
+  }
+
+  if (!tot && (s.registered || 0) > 0) {
+    out += panel('No papers yet',
+      'Nobody has sat this test yet, so there are no marks to break down. '
+      + 'The sections below fill in as papers are submitted. To look at a past '
+      + 'sitting, use the picker at the top right.', '');
+  }
 
   // Where the marks went, across every paper that has a per-question record.
   if (tot > 0) {
