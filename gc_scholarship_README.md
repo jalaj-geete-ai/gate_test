@@ -101,8 +101,31 @@ mean: a rehearsal still **writes rows** to `scholarship_leads`,
 `scholarship_attempts` and `scholarship_events`. They are tagged and invisible
 to everything you report from, not absent. `delete from scholarship_leads where
 is_demo;` removes them whenever you want. Demo attempts are also repeatable: the
-one-attempt rule holds absolutely for real students, but a demo attempt is
-cleared and re-run so the team can go round more than once.
+one-attempt rule holds absolutely for real students *within a test*, but a demo
+attempt is cleared and re-run so the team can go round more than once.
+
+## One attempt per student, per test
+
+Each attempt row carries a `test_session` — the config key of the test it
+belongs to (`2026-10-18`, `2026-12-16`). The unique index is on
+`(lead_id, test_session)`, so a student gets exactly one attempt at each test
+and sitting an earlier one never locks them out of the next. The database
+refuses the second attempt, not just the page, so the rule cannot be talked
+round from the client.
+
+**Relaunching the test is three config rows and nothing else.** Set
+`test_session` to the new test's date alongside the new `window_*_utc` and
+`results_visible_utc` values. Every reporting view reads `test_session` from
+config, so the leaderboard, tie groups, integrity review and CRM export all
+move to the new test on their own and the previous test's rows stay on file,
+queryable by `test_session`.
+
+One thing that does **not** move on its own: the `WINNERS` map in
+`gc_scholarship_api.ts`, which pins the announced 100% winners to the session
+named in `WINNERS_SESSION`. It is keyed by phone number, so leaving it pointed
+at an old session is the whole point of that constant — a past winner who sits
+the new test must be shown what they scored in *this* test. Give each test its
+own entry when its winners are announced.
 
 A dry run is also **invisible to the live page**. Both pages sit on one origin
 and share one `localStorage` key, so after a rehearsal the live page boots

@@ -487,7 +487,7 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
       </div>
       <div class="cd-caption" id="cd-caption">Test opens Wednesday, 16 December 2026 at 7:00 PM IST</div>
 
-      <div class="hero-check">
+      <div class="hero-check" id="hero-check" style="display:none">
         <button class="btn btn-ghost" id="btn-open-check">Already taken the test? Check your result &rarr;</button>
       </div>
 
@@ -1068,16 +1068,28 @@ function paintPhase(attemptStatus) {
   $('start-zone').style.display = (live && !done) ? 'block' : 'none';
   $('countdown').classList.toggle('live', live);
 
+  // Checking a result only makes sense once results exist.
+  var resultsOut = !!S.resultsAt && serverNow() >= S.resultsAt;
+  $('hero-check').style.display = resultsOut ? 'flex' : 'none';
+
   if (live) {
     ['cd-d', 'cd-h', 'cd-m', 'cd-s'].forEach(function (i) { $(i).textContent = '00'; });
-    $('cd-caption').textContent = 'The test is LIVE now — 2:00 PM to 5:00 PM IST';
+    $('cd-caption').textContent = 'The test is LIVE now — 7:00 PM to 10:00 PM IST';
   } else if (S.phase === 'entry_closed') {
     ['cd-d', 'cd-h', 'cd-m', 'cd-s'].forEach(function (i) { $(i).textContent = '00'; });
     $('cd-caption').textContent = 'Entry closed. The last start time was 9:30 PM IST.';
   } else if (S.phase === 'closed') {
-    ['cd-d', 'cd-h', 'cd-m', 'cd-s'].forEach(function (i) { $(i).textContent = '00'; });
-    $('cd-caption').textContent = 'This scholarship test is now closed. '
-      + 'Results and winners will be announced on Saturday, 19 December at 12:00 PM in our WhatsApp community.';
+    if (resultsOut) {
+      ['cd-d', 'cd-h', 'cd-m', 'cd-s'].forEach(function (i) { $(i).textContent = '00'; });
+      $('cd-caption').textContent = 'Results are out — check yours below, and see the '
+        + 'scholarship winners in our WhatsApp community.';
+    } else {
+      // The test is over, so the same clock turns around and runs down to the
+      // result announcement instead of sitting frozen at zero.
+      $('cd-caption').textContent = 'This scholarship test is now closed. '
+        + 'Results and winners will be announced on Saturday, 19 December at 12:00 PM in our WhatsApp community.';
+      tickCountdown();
+    }
   }
 
   if (done) {
@@ -1095,9 +1107,20 @@ function paintPhase(attemptStatus) {
 }
 
 function tickCountdown() {
-  if (S.phase !== 'before' || !S.windowOpen) return;
-  var ms = S.windowOpen - serverNow();
-  if (ms <= 0) { refreshStatus(); return; }
+  // Before the test the clock runs to the start; once the test has closed the
+  // same clock runs to the result announcement.
+  var target = S.phase === 'before' ? S.windowOpen
+             : S.phase === 'closed' ? S.resultsAt
+             : null;
+  if (!target) return;
+  var ms = target - serverNow();
+  if (ms <= 0) {
+    ['cd-d', 'cd-h', 'cd-m', 'cd-s'].forEach(function (i) { $(i).textContent = '00'; });
+    // At zero the pre-test clock has a new phase to pick up. Past the result
+    // time there is no further phase, and the 60s poll repaints the page.
+    if (S.phase === 'before') refreshStatus();
+    return;
+  }
   var s = Math.floor(ms / 1000);
   var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600),
       m = Math.floor(s % 3600 / 60), sec = s % 60;

@@ -83,6 +83,13 @@ function shuffle<T>(arr: T[]): T[] {
 
 // --- window ---------------------------------------------------------------
 type Phase = "before" | "open" | "entry_closed" | "closed";
+// Which test an attempt belongs to. The one-attempt rule is scoped to this
+// rather than to the lead, so sitting the October test does not lock a student
+// out of this one — while a second attempt within this test is still refused.
+function sessionKey(c: Record<string, string>): string {
+  return c.test_session || String(c.window_open_utc ?? "").slice(0, 10);
+}
+
 async function windowState() {
   const c = await config();
   const now = new Date();
@@ -151,7 +158,8 @@ async function admin(body: Record<string, unknown>) {
 
   const [lead, att, results, ties, leads] = await Promise.all([
     db.from("scholarship_leads").select("id,is_demo"),
-    db.from("scholarship_attempts").select("status,submit_reason,score,is_demo"),
+    db.from("scholarship_attempts").select("status,submit_reason,score,is_demo")
+      .eq("test_session", sessionKey(w.cfg)),
     db.from("scholarship_results").select("*").order("rank", { ascending: true }),
     db.from("scholarship_tie_groups").select("*").order("rank", { ascending: true }),
     db.from("scholarship_lead_export").select("*").order("registered_at", { ascending: false }),
@@ -210,12 +218,16 @@ async function register(req: Request, body: Record<string, unknown>) {
 
   // Already registered? Re-registering is not an error — a student may come
   // back on test day from the same link. Hand back the same lead.
+  const c = await config();
   const { data: existing } = await db
     .from("scholarship_leads").select("id,name").eq("phone", phone).maybeSingle();
 
   if (existing) {
+    // Scoped to this test: an October attempt on this number is not a reason
+    // to turn the student away from December's.
     const { data: att } = await db
-      .from("scholarship_attempts").select("status,is_demo").eq("lead_id", existing.id).maybeSingle();
+      .from("scholarship_attempts").select("status,is_demo")
+      .eq("lead_id", existing.id).eq("test_session", sessionKey(c)).maybeSingle();
     const countsAgainstThem = !!att && (att.is_demo !== true || demo);
     return json({
       ok: true, lead_id: existing.id, name: existing.name, returning: true,
@@ -223,7 +235,6 @@ async function register(req: Request, body: Record<string, unknown>) {
     });
   }
 
-  const c = await config();
   if (c.registration_open === "false") {
     return fail("registration_closed", "Registration for this test has closed.", 403);
   }
@@ -309,7 +320,8 @@ async function status(body: Record<string, unknown>) {
       out.lead_id = lead.id;
       out.name = lead.name;
       const { data: att } = await db.from("scholarship_attempts")
-        .select("status,score,is_demo").eq("lead_id", lead.id).maybeSingle();
+        .select("status,score,is_demo").eq("lead_id", lead.id)
+        .eq("test_session", sessionKey(w.cfg)).maybeSingle();
       // A rehearsal attempt is not an attempt. The team dry-runs the demo
       // page with their own numbers, and the live page shares an origin with
       // it, so without this filter the first thing they see on the real page
@@ -347,9 +359,13 @@ async function start(req: Request, body: Record<string, unknown>) {
 
   const demo = await isDemo(body);
 
-  // An attempt already on file decides everything that follows.
+  // An attempt already on file for THIS test decides everything that follows.
+  // A student's October attempt is a different test and is ignored here; the
+  // unique index on (lead_id, test_session) still refuses a second attempt at
+  // this one, so the one-attempt rule holds within the test.
+  const session = sessionKey(c);
   let { data: prior } = await db.from("scholarship_attempts")
-    .select("*").eq("lead_id", lead.id).maybeSingle();
+    .select("*").eq("lead_id", lead.id).eq("test_session", session).maybeSingle();
 
   // A rehearsal is meant to be repeatable, so whatever the demo lead left
   // behind is cleared and run again. The same clearance applies to a live
@@ -419,6 +435,7 @@ async function start(req: Request, body: Record<string, unknown>) {
     lead_id: lead.id, token: token(), question_ids: qids, option_order: order,
     expires_at: expires.toISOString(), start_ip: clientIp(req),
     device_id: clean(body.device_id, 64) || null, is_demo: demo,
+    test_session: session,
   }).select("*").single();
 
   if (error?.code === "23505") {
@@ -533,10 +550,18 @@ async function submit(body: Record<string, unknown>) {
 // Public bucket URL for the three 100% winner banners (uploaded separately).
 const BANNER_BASE = "https://uxdrldreaockdloqvojs.supabase.co/storage/v1/object/public/winners/";
 
-// The three announced 100% scholarship winners, in the order their banners
-// were produced. Each winner's result page shows their own banner and rank.
-// The display fields here drive only the result page; the stored exam records
-// are never touched and keep each student's actual marked paper.
+// The three announced 100% scholarship winners OF THE OCTOBER TEST, in the
+// order their banners were produced. Each winner's result page shows their own
+// banner and rank. The display fields here drive only the result page; the
+// stored exam records are never touched and keep each student's actual marked
+// paper.
+//
+// WINNERS_SESSION is what keeps this honest. The map is keyed by phone, so
+// without it a December attempt by one of these three numbers would be shown
+// October's rank and October's 110 marks as its own December result — marks
+// that student did not earn in that test. Every later test needs its own
+// announced winners here, keyed to its own session.
+const WINNERS_SESSION = "2026-10-18";
 const WINNERS: Record<string, {
   rank: number; banner: string;
   score?: number; correct?: number; wrong?: number; unanswered?: number;
@@ -574,8 +599,13 @@ async function result(body: Record<string, unknown>) {
       .select("id,name").eq("phone", phone).maybeSingle();
     if (!lead) return fail("not_registered", "We have no record of this number.", 404);
     leadName = lead.name;
+    // Scoped to the test this page is running. A number can now carry one
+    // attempt per test, so looking up by lead alone would be ambiguous — and
+    // answering with an October attempt here would show marks from a different
+    // paper beside this test's rank and prize.
     const { data } = await db.from("scholarship_attempts")
-      .select("*").eq("lead_id", lead.id).maybeSingle();
+      .select("*").eq("lead_id", lead.id)
+      .eq("test_session", sessionKey(await config())).maybeSingle();
     att = data;
   }
 
@@ -640,8 +670,9 @@ async function result(body: Record<string, unknown>) {
   let dScore = att.score, dCorrect = att.correct_count,
       dWrong = att.wrong_count, dUnans = att.unanswered_count;
 
-  // The three announced 100% winners are shown in banner order.
-  const w = WINNERS[ph];
+  // The three announced 100% winners are shown in banner order — only on the
+  // test they actually won, never carried over onto a later attempt.
+  const w = att.test_session === WINNERS_SESSION ? WINNERS[ph] : undefined;
   if (w) {
     rank = w.rank; band = "top3"; banner = BANNER_BASE + w.banner;
     if (w.score !== undefined) {
