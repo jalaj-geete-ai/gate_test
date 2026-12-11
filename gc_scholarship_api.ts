@@ -160,13 +160,8 @@ async function admin(body: Record<string, unknown>) {
   // to December, so without this October's 623 papers would be unreachable.
   const session = clean(body.session, 32) || current;
 
-  const [lead, att, allAtt, results, ties, leads,
+  const [att, allAtt, results, ties, leads,
          qstats, sstats, dstats, buckets, activity, integrity] = await Promise.all([
-    // Registrations FOR THIS SITTING, not every lead that ever existed. A
-    // student who sat October only counts here once they come back and
-    // register for December.
-    db.from("scholarship_signups").select("id,is_demo,registered_at")
-      .eq("test_session", session),
     db.from("scholarship_attempts")
       .select("status,submit_reason,score,is_demo,correct_count,wrong_count,unanswered_count,duration_seconds")
       .eq("test_session", session),
@@ -185,7 +180,11 @@ async function admin(body: Record<string, unknown>) {
     db.from("scholarship_integrity_all").select("*").eq("test_session", session),
   ]);
 
-  const realLeads = (lead.data ?? []).filter((r) => r.is_demo !== true);
+  // Registrations FOR THIS SITTING, not every lead that ever existed: a student
+  // who sat October only counts here once they come back and register for
+  // December. These are the same rows the registrations tab lists, so the card
+  // and the table cannot drift apart.
+  const realLeads = leads.data ?? [];
   // Registrations that landed in the last 24h -- the only number that moves
   // while a campaign is still running and nobody has sat the paper yet.
   const dayAgo = Date.now() - 86_400_000;
@@ -381,7 +380,7 @@ async function register(req: Request, body: Record<string, unknown>) {
   // back on test day from the same link. Hand back the same lead.
   const c = await config();
   const { data: existing } = await db
-    .from("scholarship_leads").select("id,name").eq("phone", phone).maybeSingle();
+    .from("scholarship_leads").select("id,name,is_demo").eq("phone", phone).maybeSingle();
 
   if (existing) {
     // Scoped to this test: an October attempt on this number is not a reason
@@ -394,7 +393,7 @@ async function register(req: Request, body: Record<string, unknown>) {
     if (!att && c.registration_open === "false") {
       return fail("registration_closed", "Registration for this test has closed.", 403);
     }
-    await recordSignup(req, existing.id, sessionKey(c), body, demo);
+    await recordSignup(req, existing.id, sessionKey(c), body, demo || existing.is_demo === true);
     const countsAgainstThem = !!att && (att.is_demo !== true || demo);
     return json({
       ok: true, lead_id: existing.id, name: existing.name, returning: true,
