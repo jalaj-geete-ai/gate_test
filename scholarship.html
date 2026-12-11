@@ -464,7 +464,7 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
     <div class="wrap">
       <span class="pill">Scholarship Test · Wednesday 16 December 2026</span>
       <h1>Win a <em>100% scholarship</em><br>on your <span class="hl">Global Careers</span> programme</h1>
-      <p class="sub">One 30-minute test. The top three performers get their entire programme fee waived; everyone who places in ranks 4 to 10 gets ₹60,000 off. Winners announced Wednesday, 21 October at 7 PM.</p>
+      <p class="sub">One 30-minute test. The top three performers get their entire programme fee waived; everyone who places in ranks 4 to 10 gets ₹60,000 off. Winners announced Saturday, 19 December at 12 PM.</p>
 
       <div class="prizes">
         <div class="prize gold">
@@ -493,7 +493,7 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
 
       <div class="start-zone" id="start-zone" style="display:none">
         <button class="btn btn-primary" id="btn-start-test">START TEST</button>
-        <div class="cd-caption" id="start-note" style="margin-top:12px">The test is live now. Last entry 4:30 PM IST.</div>
+        <div class="cd-caption" id="start-note" style="margin-top:12px">The test is live now. Last entry 9:30 PM IST.</div>
       </div>
     </div>
   </div>
@@ -529,7 +529,7 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
         <p class="fineprint" id="reg-done-sub" style="margin-top:14px"></p>
         <div class="wa-card" style="margin-bottom:4px">
           <h4>Stay connected on WhatsApp</h4>
-          <p>All updates about the test, plus your result and the scholarship winners on Wednesday, 21 October at 7 PM, go out in our community.</p>
+          <p>All updates about the test, plus your result and the scholarship winners on Saturday, 19 December at 12 PM, go out in our community.</p>
           <a class="btn btn-wa wa-link" target="_blank" rel="noopener noreferrer">Join the community</a>
         </div>
       </div>
@@ -597,8 +597,8 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
           <table>
             <tr><th>Item</th><th>Detail</th></tr>
             <tr><td>Date</td><td>Wednesday, 16 December 2026</td></tr>
-            <tr><td>Test window</td><td>2:00 PM to 5:00 PM IST</td></tr>
-            <tr><td>Latest start time</td><td>4:30 PM IST</td></tr>
+            <tr><td>Test window</td><td>7:00 PM to 10:00 PM IST</td></tr>
+            <tr><td>Latest start time</td><td>9:30 PM IST</td></tr>
             <tr><td>Time allowed</td><td>30 minutes from the moment you start</td></tr>
             <tr><td>Questions</td><td>30 multiple choice, four options each, exactly one correct</td></tr>
             <tr><td>Maximum marks</td><td>120</td></tr>
@@ -1563,7 +1563,7 @@ function showSubmitted(r, reason, title, msg) {
     || (reason === 'manual' ? 'Congratulations' + (first ? ', ' + first : '') + '!'
                             : 'Your test has been submitted');
   $('res-sub').textContent = msg
-    || 'Your test has been submitted successfully. Your score and the answer key will be released on Wednesday, 21 October.';
+    || 'Your test has been submitted successfully. Your score and the answer key will be released on Saturday, 19 December.';
 
   show('s-result');
   renderResultState(r.results_ready === true);
@@ -1641,7 +1641,7 @@ function fetchResult(opts) {
       : 'Congratulations' + (first ? ', ' + first : '') + '!';
     $('res-sub').textContent = r.results_ready
       ? 'Here is how you scored. Download the full answer key with explanations below.'
-      : 'Your test has been submitted successfully. Your score and the answer key will be released on Wednesday, 21 October.';
+      : 'Your test has been submitted successfully. Your score and the answer key will be released on Saturday, 19 December.';
     show('s-result');
     renderResultState(r.results_ready === true);
 
@@ -2126,7 +2126,7 @@ function claimTab() {
   // The countdown ticks locally off the server offset and calls refreshStatus
   // itself the moment it reaches zero, so this poll is only a safety net for a
   // window that moves under us. At one request per waiting student per 30s it
-  // was the heaviest thing happening in the minutes before 2:00 PM.
+  // was the heaviest thing happening in the minutes before the window opens.
   setInterval(function () { if (!S.running) refreshStatus(); }, 60000);
 })();
 
