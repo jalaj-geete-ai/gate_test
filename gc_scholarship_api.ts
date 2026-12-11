@@ -680,17 +680,19 @@ async function result(body: Record<string, unknown>) {
     }
   }
 
-  // Prize band -> what the result popup offers. The `win60` and `offer60`
-  // names are historical: the ranks 4-10 scholarship is 50,000, not the 60,000
-  // it was when these were coined. They are wire identifiers shared with the
-  // `scholarship_ranks` view and the page, so they are left alone — the amount
-  // lives in the copy, and renaming them in only two of the three places would
-  // silently drop the prize for exactly the students who won it.
+  // Prize band -> what the result popup offers. `win50` is a wire identifier
+  // shared by three places that must agree: the `band` the `scholarship_ranks`
+  // view returns, the `kind` sent from here, and the branch that renders it on
+  // the page. Change one without the others and ranks 4-10 silently get no
+  // prize at all, so renaming it means a view migration, this file and a page
+  // deploy together. (`offer60` still carries the old amount in its name: it
+  // is the counselling team's hand-picked offer rather than a rank band, and
+  // renaming it is the same three-way change.)
   let prize: Record<string, unknown> | null = null;
   if (band === "top3") {
     prize = { kind: "full", banner };
-  } else if (band === "win60") {
-    prize = { kind: "win60" };
+  } else if (band === "win50") {
+    prize = { kind: "win50" };
   } else if (band === "participant") {
     const { data: toff } = await db.from("scholarship_team_offers")
       .select("phone").eq("phone", ph).maybeSingle();
