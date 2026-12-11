@@ -92,6 +92,29 @@ input,textarea{user-select:text;-webkit-user-select:text}
 .hero h1 em{font-style:normal;color:var(--brand-deep)}
 .hero p.sub{font-size:clamp(15px,2vw,17.5px);color:var(--text-2);font-weight:500;max-width:640px;margin:0 auto 34px}
 
+/* Phones. `cover` sizes the photo to the hero BOX, and the hero is ~900px tall
+   on a 390px screen, so it was scaling a 1387px-wide picture to ~1120px and
+   cropping two thirds of it away — a face filling half the screen. Sizing to
+   the viewport WIDTH instead shows the picture at its own proportions, and a
+   mask fades it into the flat background rather than cutting it off. The
+   headline sizes are dropped too: the clamp floors (31px / 15px) never came
+   down on a narrow screen, so the hero ran past the fold before the prizes. */
+@media (max-width:700px){
+  .hero{padding:30px 0 44px}
+  .hero::before{
+    background-size:100% auto;background-position:center top;opacity:.56;
+    -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 46%,transparent 94%);
+            mask-image:linear-gradient(180deg,#000 0%,#000 46%,transparent 94%);
+  }
+  /* Showing the whole picture means the headline and sub now sit over its
+     detail rather than over a blown-up smear, so the white scrim carries more
+     of the contrast on a phone than it needs to on a desktop. */
+  .hero::after{background:linear-gradient(180deg,rgba(255,255,255,.60) 0%,rgba(255,255,255,.64) 30%,rgba(246,251,253,.86) 62%,rgba(246,251,253,.90) 100%)}
+  .pill{font-size:11px;letter-spacing:.06em;padding:6px 13px;margin-bottom:14px}
+  .hero h1{font-size:clamp(24px,6.3vw,30px);line-height:1.15;margin-bottom:11px}
+  .hero p.sub{font-size:14.5px;line-height:1.5;max-width:34em;margin-bottom:24px}
+}
+
 .prizes{display:grid;grid-template-columns:repeat(auto-fit,minmax(248px,1fr));gap:16px;max-width:720px;margin:0 auto 38px}
 .prize{
   background:rgba(255,255,255,.90);border:1px solid var(--border);
