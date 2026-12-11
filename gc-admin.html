@@ -96,6 +96,60 @@ tbody tr:last-child td{border-bottom:none}
 .pill.warn{background:var(--warn-pale);color:#92400E}
 .pill.rev{background:#F5F3FF;color:var(--review)}
 .empty{padding:50px 20px;text-align:center;color:var(--text-3);font-size:14px}
+
+/* panels + bar charts. No chart library: this page is opened by one person a
+   few times a test, and a CDN script is one more thing that can be offline
+   on the night it matters. */
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);
+  padding:18px 20px;margin-bottom:16px}
+.panel h3{font-family:var(--ff-d);font-size:15.5px;margin-bottom:3px}
+.panel .sub{font-size:12.5px;color:var(--text-3);margin-bottom:14px;line-height:1.45}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start}
+.barrow{display:grid;grid-template-columns:minmax(96px,168px) 1fr 62px;gap:10px;align-items:center;
+  margin-bottom:7px;font-size:12.5px}
+.barrow .lab{color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.barrow .val{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;color:var(--text-2)}
+.track{background:var(--border-l);border-radius:5px;height:14px;overflow:hidden}
+.fill{height:100%;background:var(--brand);border-radius:5px}
+.fill.ok{background:var(--ok)}.fill.bad{background:var(--danger)}.fill.warn{background:var(--warn)}
+.histwrap{padding:20px 0 26px}
+.hist{display:flex;align-items:flex-end;gap:4px;height:150px}
+.hist .b{flex:1;background:var(--brand-deep);border-radius:4px 4px 0 0;min-height:2px;position:relative}
+.hist .b.hi{background:var(--gold)}
+.hist .b s{position:absolute;bottom:-21px;left:-4px;right:-4px;text-align:center;font-size:10px;
+  color:var(--text-3);text-decoration:none}
+.hist .b b{position:absolute;top:-17px;left:-4px;right:-4px;text-align:center;font-size:10.5px;
+  color:var(--text-2);font-weight:600}
+.split{display:flex;height:24px;border-radius:7px;overflow:hidden;margin:10px 0 9px}
+.split i{display:block;height:100%}
+.legend{display:flex;gap:15px;flex-wrap:wrap;font-size:12.5px;color:var(--text-2)}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:6px}
+.sessionsel{font-family:inherit;font-size:12.5px;font-weight:600;padding:5px 9px;border-radius:8px;
+  border:1px solid #2C5160;background:#163742;color:#D6ECF2}
+
+/* answersheet */
+.sheetbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+.sheetbar input[type=search]{max-width:240px}
+.qcard{border:1px solid var(--border);border-radius:var(--r);padding:15px 16px;margin-bottom:11px;
+  background:var(--surface)}
+.qcard .qh{display:flex;justify-content:space-between;gap:10px;align-items:baseline;
+  margin-bottom:9px;flex-wrap:wrap}
+.qcard .qn{font-family:var(--ff-d);font-weight:700;font-size:14px}
+.qcard .qt{font-size:14.5px;margin-bottom:11px;white-space:normal;line-height:1.45}
+.opt{font-size:13.5px;padding:8px 11px;border:1.5px solid var(--border);border-radius:9px;
+  margin-bottom:6px;display:flex;gap:10px;justify-content:space-between;white-space:normal}
+.opt.correct{border-color:var(--ok);background:#F2FCF6}
+.opt.picked{border-color:var(--danger);background:var(--danger-pale)}
+.opt .tag{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;
+  white-space:nowrap;align-self:center}
+.opt.correct .tag{color:var(--ok-deep)}
+.opt.picked .tag{color:var(--danger)}
+.expl{font-size:13px;color:var(--text-2);background:var(--bg);border-radius:9px;padding:10px 12px;
+  margin-top:9px;white-space:normal;line-height:1.5}
+@media print{
+  .bar,.tabs,.toolbar,.sheetbar,.no-print{display:none!important}
+  .wrap{padding:0;max-width:none}.qcard{break-inside:avoid;page-break-inside:avoid}
+}
 .note{background:var(--gold-pale);border:1px solid #FBE3B4;border-radius:var(--r);
   padding:13px 16px;font-size:13.5px;color:#7A4B07;margin-bottom:16px}
 .note b{color:#5C3805}
@@ -123,6 +177,7 @@ tbody tr:last-child td{border-bottom:none}
     <h1>Scholarship Test &mdash; Admin</h1>
     <div class="meta">
       <span id="phase"></span>
+      <select class="sessionsel" id="session" title="Which sitting to show"></select>
       <span id="stamp"></span>
       <button class="btn btn-g" id="refresh" style="padding:6px 12px;font-size:12.5px">Refresh</button>
       <button class="btn btn-g" id="logout" style="padding:6px 12px;font-size:12.5px">Lock</button>
@@ -137,7 +192,11 @@ tbody tr:last-child td{border-bottom:none}
 
     <div class="tabs">
       <button class="tab on" data-v="leaderboard">Leaderboard</button>
+      <button class="tab" data-v="insights">Marks breakdown</button>
+      <button class="tab" data-v="questions">Question analysis</button>
+      <button class="tab" data-v="sheet">Answersheets</button>
       <button class="tab" data-v="registrations">All registrations</button>
+      <button class="tab" data-v="integrity">Integrity</button>
       <button class="tab" data-v="ties">Tie groups</button>
     </div>
 
@@ -148,7 +207,20 @@ tbody tr:last-child td{border-bottom:none}
       <button class="btn btn-g" id="dl-xls">Download for Excel</button>
     </div>
 
-    <div class="tablewrap"><div id="table"></div></div>
+    <div class="tablewrap" id="tablewrap"><div id="table"></div></div>
+
+    <div id="insights" style="display:none"></div>
+
+    <div id="sheet" style="display:none">
+      <div class="sheetbar">
+        <input id="sheet-q" type="search" placeholder="Student's 10-digit mobile number"
+               inputmode="numeric" maxlength="10" autocomplete="off">
+        <button class="btn btn-p" id="sheet-go">Open answersheet</button>
+        <button class="btn btn-g no-print" id="sheet-print" style="display:none">Print</button>
+        <span class="count" id="sheet-msg"></span>
+      </div>
+      <div id="sheet-out"></div>
+    </div>
   </div>
 </div>
 
@@ -164,6 +236,10 @@ var SK = 'gcb_admin_key';
 
 function $(id) { return document.getElementById(id); }
 var DATA = null, VIEW = 'leaderboard', SORT = { col: null, dir: 1 };
+// Which sitting is on screen. test_session has already moved to December, so
+// without this October's 623 papers would be unreachable from here.
+var SESSION = null;
+var TABLE_VIEWS = ['leaderboard','registrations','ties','questions','integrity'];
 
 function adminKey() { try { return sessionStorage.getItem(SK) || ''; } catch (e) { return ''; } }
 
@@ -172,7 +248,7 @@ function load(key) {
     method: 'POST',
     headers: { 'Authorization': 'Bearer ' + SUPABASE_KEY, 'apikey': SUPABASE_KEY,
                'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'admin', admin_key: key })
+    body: JSON.stringify({ action: 'admin', admin_key: key, session: SESSION || undefined })
   }).then(function (r) { return r.json().catch(function () { return { ok: false }; }); });
 }
 
@@ -207,6 +283,32 @@ var COLS = {
     { k: 'utm_medium', t: 'Medium' },
     { k: 'utm_campaign', t: 'Campaign' }
   ],
+  questions: [
+    { k: 'question_code', t: 'Code' },
+    { k: 'subject', t: 'Subject' },
+    { k: 'difficulty', t: 'Level' },
+    { k: 'pct_correct', t: '% correct', cls: 'num', fmt: 'pct' },
+    { k: 'correct', t: 'Correct', cls: 'num' },
+    { k: 'wrong', t: 'Wrong', cls: 'num' },
+    { k: 'unanswered', t: 'Skipped', cls: 'num' },
+    { k: 'pct_skipped', t: '% skipped', cls: 'num', fmt: 'pct' },
+    { k: 'seen', t: 'Papers', cls: 'num' },
+    { k: 'question', t: 'Question' }
+  ],
+  integrity: [
+    { k: 'name', t: 'Name' },
+    { k: 'phone', t: 'Mobile' },
+    { k: 'score', t: 'Score', cls: 'score num' },
+    { k: 'strikes', t: 'Strikes', cls: 'num', fmt: 'strikes' },
+    { k: 'brief_switches', t: 'Tab switches', cls: 'num' },
+    { k: 'second_tab_events', t: 'Second tab', cls: 'num' },
+    { k: 'clipboard_attempts', t: 'Copy tries', cls: 'num' },
+    { k: 'devtools_attempts', t: 'Devtools', cls: 'num' },
+    { k: 'leads_on_same_device', t: 'Same device', cls: 'num' },
+    { k: 'minutes_taken', t: 'Minutes', cls: 'num' },
+    { k: 'submit_reason', t: 'Finished by', fmt: 'reason' },
+    { k: 'start_ip', t: 'IP' }
+  ],
   ties: [
     { k: 'rank', t: 'Rank', cls: 'rank' },
     { k: 'score', t: 'Score', cls: 'score num' },
@@ -220,6 +322,8 @@ function rows() {
   if (!DATA) return [];
   if (VIEW === 'leaderboard') return DATA.leaderboard || [];
   if (VIEW === 'registrations') return DATA.registrations || [];
+  if (VIEW === 'questions') return DATA.question_stats || [];
+  if (VIEW === 'integrity') return DATA.integrity || [];
   return DATA.tie_groups || [];
 }
 
@@ -251,6 +355,7 @@ function plain(row, c) {
   if (c.fmt === 'time') return ist(v);
   if (c.fmt === 'dur') return dur(v);
   if (c.fmt === 'flag') return v ? 'YES' : '';
+  if (c.fmt === 'pct') return (v === null || v === undefined) ? '' : v + '%';
   if (v === null || v === undefined) return '';
   return String(v);
 }
@@ -265,7 +370,8 @@ function cell(row, c) {
   }
   if (c.fmt === 'reason') {
     var m = { manual: ['ok', 'Submitted'], timer: ['warn', 'Time over'],
-              navigation: ['bad', 'Left page'], strikes: ['bad', 'Three strikes'] };
+              navigation: ['bad', 'Left page'], strikes: ['bad', 'Three strikes'],
+              offline_proctored: ['rev', 'Offline sitting'] };
     var x = m[v]; if (!x) return esc(v || '');
     return '<span class="pill ' + x[0] + '">' + x[1] + '</span>';
   }
@@ -280,6 +386,12 @@ function cell(row, c) {
     return '<span class="pill bad">' + esc(v) + '</span>';
   }
   if (c.fmt === 'flag') return v ? '<span class="pill bad">Review</span>' : '';
+  if (c.fmt === 'pct') {
+    if (v === null || v === undefined) return '';
+    var n = Number(v);
+    var k = n < 25 ? 'bad' : (n < 50 ? 'warn' : 'ok');
+    return '<span class="pill ' + k + '">' + esc(n) + '%</span>';
+  }
   if (c.fmt === 'action') {
     if (!v) return '';
     return '<span class="pill ' + (/draw/i.test(v) ? 'gold' : '') + '">' + esc(v) + '</span>';
@@ -348,12 +460,14 @@ function paintStats() {
   var s = DATA.summary || {};
   var cards = [
     ['brand', s.registered, 'Registered'],
-    ['', s.started, 'Started'],
+    ['', s.started, 'Sat this test'],
     ['good', s.submitted, 'Submitted'],
     ['warn', s.in_progress, DATA.phase === 'open' ? 'Writing now' : 'Unfinished'],
     ['', s.not_started, 'Never started'],
     ['good', s.highest, 'Highest score'],
     ['', s.average, 'Average'],
+    ['', s.median, 'Median'],
+    ['', s.avg_minutes, 'Avg minutes'],
     ['bad', (s.auto_strikes || 0) + (s.auto_navigation || 0) + (s.auto_timer || 0), 'Auto-submitted']
   ];
   $('stats').innerHTML = cards.map(function (c) {
@@ -366,6 +480,14 @@ function paintStats() {
     + '"></span>' + ({ before: 'Not open', open: 'Test is LIVE', entry_closed: 'Entry closed',
         closed: 'Test closed' }[DATA.phase] || DATA.phase);
   $('stamp').textContent = 'Updated ' + ist(DATA.server_now);
+
+  var sel = $('session'), list = DATA.sessions || [];
+  sel.innerHTML = list.map(function (x) {
+    return '<option value="' + esc(x) + '"' + (x === DATA.session ? ' selected' : '') + '>'
+      + esc(x) + (x === DATA.current_session ? ' (current)' : '') + '</option>';
+  }).join('');
+  sel.style.display = list.length > 1 ? '' : 'none';
+  SESSION = DATA.session;
 
   // An attempt only closes itself when the browser is still alive to do it.
   // A hard-killed tab leaves the row in_progress with its answers saved but
@@ -389,6 +511,199 @@ function paintStats() {
       + 'answer key until <b>' + ist(DATA.results_visible_at) + '</b>. Ranks below are live and '
       + 'will keep moving while attempts are still coming in.';
   } else { w.style.display = 'none'; }
+}
+
+/* ---- marks breakdown ---------------------------------------------------- */
+function barRow(label, pct, val, cls) {
+  var w = Math.max(0, Math.min(100, Number(pct) || 0));
+  return '<div class="barrow"><div class="lab" title="' + esc(label) + '">' + esc(label) + '</div>'
+    + '<div class="track"><div class="fill ' + (cls || '') + '" style="width:' + w + '%"></div></div>'
+    + '<div class="val">' + esc(val) + '</div></div>';
+}
+function panel(title, sub, inner) {
+  return '<div class="panel"><h3>' + title + '</h3><div class="sub">' + sub + '</div>'
+    + inner + '</div>';
+}
+function renderInsights() {
+  var s = DATA.summary || {}, out = '';
+  var tc = s.total_correct || 0, tw = s.total_wrong || 0, tu = s.total_unanswered || 0;
+  var tot = tc + tw + tu;
+
+  // Where the marks went, across every paper that has a per-question record.
+  if (tot > 0) {
+    var p = function (n) { return Math.round(1000 * n / tot) / 10; };
+    out += panel('Where the marks went',
+      'Every answer across the ' + (s.papers_with_breakdown || 0) + ' papers marked online, '
+      + 'at +4 for a correct answer and &minus;1 for a wrong one.'
+      + ((s.offline_proctored || 0) > 0
+          ? ' <b>' + s.offline_proctored + ' more papers were marked at a supervised offline '
+            + 'sitting</b> &mdash; their scores are on the leaderboard, but they carry no '
+            + 'per-question record, so they are not counted in this section.'
+          : ''),
+      '<div class="split">'
+      + '<i style="width:' + p(tc) + '%;background:var(--ok)"></i>'
+      + '<i style="width:' + p(tw) + '%;background:var(--danger)"></i>'
+      + '<i style="width:' + p(tu) + '%;background:var(--text-3)"></i></div>'
+      + '<div class="legend">'
+      + '<span><i style="background:var(--ok)"></i>Correct &middot; ' + tc.toLocaleString('en-IN')
+      + ' (' + p(tc) + '%)</span>'
+      + '<span><i style="background:var(--danger)"></i>Wrong &middot; ' + tw.toLocaleString('en-IN')
+      + ' (' + p(tw) + '%)</span>'
+      + '<span><i style="background:var(--text-3)"></i>Left blank &middot; '
+      + tu.toLocaleString('en-IN') + ' (' + p(tu) + '%)</span></div>');
+  }
+
+  // Score spread.
+  var bk = (DATA.score_buckets || []).slice().sort(function (a, b) {
+    return a.bucket_floor - b.bucket_floor; });
+  if (bk.length) {
+    var max = Math.max.apply(null, bk.map(function (b) { return b.n; }));
+    out += panel('Score distribution',
+      'Every scored paper in this sitting, in bands of 10 marks.',
+      '<div class="histwrap"><div class="hist">' + bk.map(function (b) {
+        return '<div class="b' + (b.bucket_floor < 0 ? ' hi' : '') + '" style="height:'
+          + Math.max(2, Math.round(100 * b.n / max)) + '%" title="'
+          + b.n + ' students scored ' + b.bucket_floor + ' to ' + (b.bucket_floor + 9) + '">'
+          + '<b>' + b.n + '</b><s>' + b.bucket_floor + '</s></div>';
+      }).join('') + '</div></div>');
+  }
+
+  // Subject and difficulty.
+  var sub = (DATA.subject_stats || []).slice().sort(function (a, b) {
+    return b.pct_correct - a.pct_correct; });
+  var dif = (DATA.difficulty_stats || []).slice().sort(function (a, b) {
+    return b.pct_correct - a.pct_correct; });
+  var two = '';
+  if (sub.length) {
+    two += panel('Accuracy by subject',
+      'Share of answers correct, over every student who saw a question in that subject.',
+      sub.map(function (r) {
+        return barRow(r.subject + ' (' + r.questions + ')', r.pct_correct, r.pct_correct + '%',
+          r.pct_correct < 25 ? 'bad' : (r.pct_correct < 50 ? 'warn' : 'ok'));
+      }).join(''));
+  }
+  if (dif.length) {
+    two += panel('Accuracy by labelled difficulty',
+      'If a harder label does not score lower, the labels are not tracking what students '
+      + 'actually find hard &mdash; worth a look before the next paper is set.',
+      dif.map(function (r) {
+        return barRow(r.difficulty + ' (' + r.questions + ')', r.pct_correct, r.pct_correct + '%',
+          r.pct_correct < 25 ? 'bad' : (r.pct_correct < 50 ? 'warn' : 'ok'));
+      }).join(''));
+  }
+  if (two) out += '<div class="grid2">' + two + '</div>';
+
+  // The questions worth rewriting.
+  var qs = (DATA.question_stats || []).slice().sort(function (a, b) {
+    return a.pct_correct - b.pct_correct; });
+  if (qs.length) {
+    out += panel('Hardest questions',
+      'Lowest share correct. Open <b>Question analysis</b> for the full list, sortable and '
+      + 'downloadable.',
+      qs.slice(0, 8).map(function (r) {
+        return barRow(r.question_code + ' \u00b7 ' + r.subject, r.pct_correct,
+          r.pct_correct + '%',
+          r.pct_correct < 25 ? 'bad' : (r.pct_correct < 50 ? 'warn' : 'ok'));
+      }).join(''));
+  }
+
+  $('insights').innerHTML = out || '<div class="empty">No scored papers in this sitting yet.</div>';
+}
+
+/* ---- answersheet -------------------------------------------------------- */
+function openSheet(phone) {
+  VIEW = 'sheet';
+  document.querySelectorAll('.tab').forEach(function (x) {
+    x.classList.toggle('on', x.getAttribute('data-v') === 'sheet'); });
+  applyView();
+  if (phone) { $('sheet-q').value = phone; loadSheet(); }
+}
+function loadSheet() {
+  var phone = ($('sheet-q').value || '').replace(/\D/g, '');
+  if (phone.length !== 10) {
+    $('sheet-msg').textContent = 'Enter the full 10-digit number.';
+    return;
+  }
+  $('sheet-msg').textContent = 'Loading\u2026';
+  $('sheet-go').disabled = true;
+  fetch(API, {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + SUPABASE_KEY, 'apikey': SUPABASE_KEY,
+               'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'admin_answersheet', admin_key: adminKey(),
+                           phone: phone, session: SESSION || undefined })
+  }).then(function (r) { return r.json(); }).then(function (r) {
+    $('sheet-go').disabled = false;
+    if (!r || !r.ok) {
+      $('sheet-msg').textContent = (r && r.message) || 'Could not load that answersheet.';
+      $('sheet-out').innerHTML = ''; $('sheet-print').style.display = 'none';
+      return;
+    }
+    $('sheet-msg').textContent = '';
+    drawSheet(r);
+  }).catch(function () {
+    $('sheet-go').disabled = false;
+    $('sheet-msg').textContent = 'Network problem. Try again.';
+  });
+}
+function drawSheet(r) {
+  var a = r.attempt, h = '';
+  h += '<div class="panel"><h3>' + esc(r.lead.name || '') + ' &middot; ' + esc(r.lead.phone)
+     + '</h3><div class="sub">Sitting ' + esc(r.session) + '</div>';
+  if (!a) {
+    h += '<div class="empty">This student did not sit the test in this sitting.</div></div>';
+    $('sheet-out').innerHTML = h; $('sheet-print').style.display = 'none';
+    return;
+  }
+  var cards = [
+    ['brand', a.rank === null ? '\u2014' : a.rank, 'Rank'],
+    ['good', a.score, 'Score'],
+    ['good', a.correct === null ? '\u2014' : a.correct, 'Correct'],
+    ['bad', a.wrong === null ? '\u2014' : a.wrong, 'Wrong'],
+    ['', a.unanswered === null ? '\u2014' : a.unanswered, 'Left blank'],
+    ['', dur(a.duration_seconds) || '\u2014', 'Time taken'],
+    [a.strikes ? 'bad' : '', a.strikes || 0, 'Strikes']
+  ];
+  h += '<div class="stats">' + cards.map(function (c) {
+    return '<div class="stat ' + c[0] + '"><div class="n">' + esc(c[1]) + '</div><div class="l">'
+      + c[2] + '</div></div>'; }).join('') + '</div>';
+  if (a.scholarship) h += '<div class="legend"><b>' + esc(a.scholarship) + '</b></div>';
+  h += '</div>';
+
+  if (!r.marked_online) {
+    h += '<div class="note"><b>No per-question record for this paper.</b> ' + esc(r.note || '')
+       + '</div>';
+    $('sheet-out').innerHTML = h; $('sheet-print').style.display = 'inline-flex';
+    return;
+  }
+
+  (r.sheet || []).forEach(function (q) {
+    var opts = Array.isArray(q.options) ? q.options : [];
+    var tag = { correct: ['ok', 'Correct'], wrong: ['bad', 'Wrong'],
+                unanswered: ['', 'Left blank'] }[q.state] || ['', q.state];
+    h += '<div class="qcard"><div class="qh">'
+      + '<span class="qn">Q' + q.q_no + ' &middot; ' + esc(q.question_code) + '</span>'
+      + '<span><span class="pill cyan">' + esc(q.subject) + '</span> '
+      + '<span class="pill">' + esc(q.difficulty) + '</span> '
+      + '<span class="pill ' + tag[0] + '">' + tag[1] + '</span> '
+      + '<span class="pill' + (q.marks > 0 ? ' ok' : (q.marks < 0 ? ' bad' : '')) + '">'
+      + (q.marks > 0 ? '+' : '') + q.marks + '</span></span></div>'
+      + '<div class="qt">' + esc(q.question) + '</div>';
+    opts.forEach(function (text, i) {
+      var isKey = (i === q.correct_index), isPick = (i === q.chosen_index);
+      var cls = isKey ? 'opt correct' : (isPick ? 'opt picked' : 'opt');
+      var label = isKey && isPick ? 'Their answer \u00b7 correct'
+                : isKey ? 'Correct answer'
+                : isPick ? 'Their answer' : '';
+      h += '<div class="' + cls + '"><span>' + esc(text) + '</span>'
+        + (label ? '<span class="tag">' + label + '</span>' : '') + '</div>';
+    });
+    if (q.state === 'unanswered') h += '<div class="expl">Not attempted.</div>';
+    if (q.explanation) h += '<div class="expl">' + esc(q.explanation) + '</div>';
+    h += '</div>';
+  });
+  $('sheet-out').innerHTML = h;
+  $('sheet-print').style.display = 'inline-flex';
 }
 
 /* ---- export ------------------------------------------------------------ */
@@ -449,6 +764,22 @@ function downloadXLS() {
 }
 
 /* ---- wiring ------------------------------------------------------------ */
+// Three kinds of view share the page: the sortable tables, the chart panel and
+// the answersheet reader. Only one is ever on screen.
+function applyView() {
+  var isTable = TABLE_VIEWS.indexOf(VIEW) > -1;
+  $('tablewrap').style.display = isTable ? '' : 'none';
+  document.querySelector('.toolbar').style.display = isTable ? '' : 'none';
+  $('insights').style.display = (VIEW === 'insights') ? '' : 'none';
+  $('sheet').style.display = (VIEW === 'sheet') ? '' : 'none';
+  if (isTable) {
+    $('q').style.visibility = (VIEW === 'ties') ? 'hidden' : 'visible';
+    draw();
+  } else if (VIEW === 'insights' && DATA) {
+    renderInsights();
+  }
+}
+
 function refresh() {
   var k = adminKey();
   if (!k) return;
@@ -460,13 +791,21 @@ function refresh() {
       alert((r && r.message) || 'Could not load. Try again.');
       return;
     }
-    DATA = r; paintStats(); draw();
+    DATA = r; paintStats(); applyView();
   }).catch(function () {
     $('refresh').disabled = false;
     alert('Network problem. Check your connection and press Refresh.');
   });
 }
 function open_() { $('gate').style.display = 'none'; $('app').style.display = 'block'; refresh(); }
+// A row is a person: clicking one opens their paper rather than making the
+// operator retype the number into the answersheet tab.
+function rowPhone(tr) {
+  var cols = COLS[VIEW], i = cols.findIndex(function (c) { return c.k === 'phone'; });
+  if (i < 0) return '';
+  var td = tr.children[i];
+  return td ? (td.textContent || '').replace(/\D/g, '') : '';
+}
 function lock() {
   try { sessionStorage.removeItem(SK); } catch (e) {}
   DATA = null;
@@ -487,7 +826,7 @@ $('go').addEventListener('click', function () {
       return;
     }
     try { sessionStorage.setItem(SK, k); } catch (e) {}
-    DATA = r; open_(); paintStats(); draw();
+    DATA = r; open_(); paintStats(); applyView();
   }).catch(function () {
     $('go').disabled = false;
     $('gate-err').textContent = 'Could not reach the server.';
@@ -507,9 +846,24 @@ Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (t) {
     VIEW = t.getAttribute('data-v');
     SORT = { col: null, dir: 1 };
     $('q').value = '';
-    $('q').style.visibility = (VIEW === 'ties') ? 'hidden' : 'visible';
-    draw();
+    applyView();
   });
+});
+
+$('session').addEventListener('change', function () {
+  SESSION = $('session').value;
+  $('sheet-out').innerHTML = ''; $('sheet-msg').textContent = '';
+  $('sheet-print').style.display = 'none';
+  refresh();
+});
+$('sheet-go').addEventListener('click', loadSheet);
+$('sheet-q').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadSheet(); });
+$('sheet-print').addEventListener('click', function () { window.print(); });
+$('table').addEventListener('click', function (e) {
+  var tr = e.target.closest && e.target.closest('tbody tr');
+  if (!tr) return;
+  var ph = rowPhone(tr);
+  if (ph.length === 10) openSheet(ph);
 });
 
 // While the window is open the numbers move, so keep them current without
