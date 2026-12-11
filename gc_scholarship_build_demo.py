@@ -40,8 +40,8 @@ def sub(old, new, why):
         sys.exit('build_demo: anchor missing (%s). Has the live page changed?' % why)
     s = s.replace(old, new, 1)
 
-sub('<title>Scholarship Test — Global Careers by Testbook</title>',
-    '<title>[DEMO] Scholarship Test — Global Careers by Testbook</title>', 'title')
+sub('<title>Scholarship Test — Testbook Global</title>',
+    '<title>[DEMO] Scholarship Test — Testbook Global</title>', 'title')
 
 sub('</style>', """
 /* ---- dry-run only ---- */

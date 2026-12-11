@@ -1,5 +1,5 @@
 // ===========================================================================
-// scholarship-api — Global Careers by Testbook scholarship test
+// scholarship-api — Testbook Global scholarship test
 //
 // Every rule that decides who gets a free course lives in this file, on the
 // server, because anything shipped to the browser is negotiable. In

@@ -1,4 +1,4 @@
-# Scholarship Test — Global Careers by Testbook
+# Scholarship Test — Testbook Global
 
 Landing page, test engine and anti-cheat for the scholarship test. The current
 sitting is **Wednesday 16 December 2026, 6:00–11:30 PM IST**, with results on
@@ -16,7 +16,7 @@ sitting is **Wednesday 16 December 2026, 6:00–11:30 PM IST**, with results on
 | `gc_scholarship_build_demo.py` | Regenerates the dry-run page from the live one. |
 | `gc_scholarship_api.ts` | Source of the `scholarship-api` Edge Function — the whole server half: scoring, the one-attempt rule, the window. Deployed copy of record. |
 | `gc-admin.html` | **Admin dashboard**, served at `/gc-admin`. Leaderboard, every registration, tie groups, CSV and Excel export. Key-gated. |
-| `gc_logo.png` | Brand logo, white field flood-filled out to transparency. |
+| `testbook_global_logo.png` | Brand logo, white field flood-filled out to transparency. |
 | `gc_bg_desktop.jpg` / `gc_bg_mobile.jpg` | Hero backgrounds, served at ~34% opacity under a white scrim. |
 
 Backend lives in Supabase project `uxdrldreaockdloqvojs`:
