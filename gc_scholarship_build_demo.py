@@ -14,7 +14,7 @@ What it changes, and nothing else:
 
 Run:  python3 gc_scholarship_build_demo.py [output_path]
 
-The output path is optional; it defaults to seminar-edom.html beside the live
+The output path is optional; it defaults to scholarship-edom.html beside the live
 page. The name is deliberately not guessable from "scholarship": the page is
 served from the same production domain as the real test and serves the real
 questions, so the only thing standing between a curious student and the paper
@@ -23,14 +23,14 @@ is the actual lock and is checked server-side.
 
 The output path argument exists so the layout tests can build the page as a
 throwaway fixture outside the repo: the test screen is only reachable without
-waiting for 18 October by going through the demo start button.
+waiting for 16 December by going through the demo start button.
 """
 import re, sys, pathlib
 
 SRC = pathlib.Path(__file__).resolve().parent / 'scholarship.html'
 OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 \
-      else SRC.parent / 'seminar-edom.html'
-DEMO_KEY = 'gcb-seminar-bfe899c48a421f7046fbd60f4d'
+      else SRC.parent / 'scholarship-edom.html'
+DEMO_KEY = 'gcb-rehearse-582eec2d06330c31a378cd27e06f'
 
 s = SRC.read_text(encoding='utf-8')
 
@@ -53,7 +53,7 @@ sub('</style>', """
 
 sub('<div class="screen active" id="s-landing">',
     """<div id="demo-bar">DEMO — INTERNAL DRY RUN
-  <span>&nbsp;·&nbsp; the live page opens at 2:00 PM on Sun 18 Oct. Nothing here counts.</span></div>
+  <span>&nbsp;·&nbsp; the live page opens at 6:00 PM on Tue 16 Dec. Nothing here counts.</span></div>
 
 <div class="screen active" id="s-landing">""", 'demo bar markup')
 
@@ -72,7 +72,7 @@ sub("""  $('start-zone').style.display = (live && !done) ? 'block' : 'none';""",
     """  $('start-zone').style.display = 'block';          // DEMO: always available
   $('btn-start-test').textContent = 'START TEST (DEMO)';
   $('start-note').innerHTML = 'Demo mode \\u2014 this button ignores the countdown. '
-    + 'On the live page it appears only at 2:00 PM on 18 October.';
+    + 'On the live page it appears only at 6:00 PM on 16 December.';
   // A demo attempt is wiped and re-run server-side, so the same number can
   // go round again. Showing the live page's "already taken" lock here would
   // tell a tester the opposite of what will actually happen, so the form

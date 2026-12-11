@@ -75,12 +75,12 @@ the page shows.
 
 ## The dry run
 
-> **The dry run is shut down.** `demo_enabled` is `'false'` and the rehearsal
-> page is deleted, so nothing in this section is active. It is kept for the
-> next time you need one — and read the note on rotating `demo_key` before you
-> re-enable anything.
+> **The dry run is live again** for the 16 December sitting, at
+> `/scholarship-edom`. `demo_enabled` is `'true'` and `demo_key` was rotated
+> when it was revived, so the key shared before October no longer opens
+> anything. Set `demo_enabled` back to `'false'` on test day.
 
-`seminar-edom.html` was the rehearsal page. It is **generated** from
+`scholarship-edom.html` is the rehearsal page. It is **generated** from
 the live page rather than maintained by hand, so it always exercises exactly
 the code students will get:
 
