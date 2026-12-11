@@ -65,7 +65,7 @@ input,textarea{user-select:text;-webkit-user-select:text}
 @media (max-width:600px){.topbar{padding:9px 0}.brand img{height:34px}}
 .hero{
   position:relative;isolation:isolate;overflow:hidden;
-  background:#E9F5F9;color:var(--text);padding:46px 0 62px;text-align:center;
+  background:#E9F5F9;color:var(--text);padding:38px 0 52px;text-align:center;
 }
 /* The photograph sits low in the stack at a third of its weight, with a
    white scrim over it. It reads as atmosphere; the text stays on plain
@@ -79,7 +79,17 @@ input,textarea{user-select:text;-webkit-user-select:text}
   background:linear-gradient(180deg,rgba(255,255,255,.52) 0%,rgba(255,255,255,.38) 38%,rgba(246,251,253,.78) 100%);
 }
 @media (min-width:860px){
-  .hero::before{background-image:url('gc_bg_desktop.webp');background-position:center right;opacity:.68}
+  /* The desktop picture is a 1986x792 panorama. `cover` sizes to the hero BOX,
+     and the box is taller than 1/2.5 of its width, so the scale was driven by
+     HEIGHT and ~28% of the panorama was cropped off the sides at 1280px wide.
+     Sizing to the width shows all of it, and the mask fades its lower edge
+     into the flat background. */
+  .hero::before{
+    background-image:url('gc_bg_desktop.webp');
+    background-size:100% auto;background-position:center top;opacity:.62;
+    -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 56%,transparent 97%);
+            mask-image:linear-gradient(180deg,#000 0%,#000 56%,transparent 97%);
+  }
   .hero::after{background:linear-gradient(180deg,rgba(255,255,255,.50) 0%,rgba(255,255,255,.34) 40%,rgba(246,251,253,.76) 100%)}
 }
 .pill{
@@ -88,9 +98,9 @@ input,textarea{user-select:text;-webkit-user-select:text}
   padding:7px 17px;border-radius:999px;margin-bottom:18px;box-shadow:0 4px 14px rgba(36,204,228,.18);
 }
 .hero h1{font-family:var(--ff-display);font-weight:800;letter-spacing:-.022em;
-  font-size:clamp(31px,5.6vw,54px);line-height:1.08;margin-bottom:15px;color:var(--text)}
+  font-size:clamp(28px,4.2vw,44px);line-height:1.1;margin-bottom:14px;color:var(--text)}
 .hero h1 em{font-style:normal;color:var(--brand-deep)}
-.hero p.sub{font-size:clamp(15px,2vw,17.5px);color:var(--text-2);font-weight:500;max-width:640px;margin:0 auto 34px}
+.hero p.sub{font-size:clamp(15px,1.6vw,16.5px);color:var(--text-2);font-weight:500;max-width:640px;margin:0 auto 30px}
 
 /* Phones. `cover` sizes the photo to the hero BOX, and the hero is ~900px tall
    on a 390px screen, so it was scaling a 1387px-wide picture to ~1120px and
