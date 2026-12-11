@@ -106,6 +106,60 @@ is_demo;` removes them whenever you want. Demo attempts are also repeatable: the
 one-attempt rule holds absolutely for real students *within a test*, but a demo
 attempt is cleared and re-run so the team can go round more than once.
 
+## The admin dashboard
+
+`gc-admin.html` is the whole operator surface, gated on `admin_key` from
+config. It reads two endpoints: `admin` for everything on the page, and
+`admin_answersheet` for one student's paper.
+
+**Picking a sitting.** The session dropdown in the top bar drives the whole
+page. `test_session` in config has already moved to December, so without it
+October's 623 papers would be unreachable. The views behind the dropdown
+(`*_all`, `scholarship_question_stats` and friends) carry `test_session` as a
+column instead of filtering to the current one; `scholarship_results`,
+`scholarship_ranks` and `scholarship_integrity` are deliberately left alone,
+because the student-facing result path reads them and must stay pinned to the
+current test.
+
+**What each tab shows**
+
+| Tab | Source | Notes |
+|---|---|---|
+| Leaderboard | `scholarship_results_all` | Rank, marks breakdown, band, time, strikes |
+| Marks breakdown | aggregates | Where the marks went, score histogram, subject and difficulty accuracy, hardest questions |
+| Question analysis | `scholarship_question_stats` | Per question: % correct, % skipped, counts. Sortable, exports to CSV/Excel |
+| Answersheets | `scholarship_answersheet` | One student's paper, question by question |
+| All registrations | `scholarship_lead_export` | The CRM list |
+| Integrity | `scholarship_integrity_all` | Strikes, tab switches, clipboard and devtools attempts, shared devices |
+| Tie groups | `scholarship_tie_groups` | Lucky-draw positions |
+
+Clicking any row that carries a mobile number opens that student's answersheet.
+
+### How an answer is resolved back to an option
+
+Options are shuffled per attempt, so a stored answer is an index into the
+**displayed** order. `option_order[question_id][answer]` maps it back to the
+original index, which is what `correct_index` is numbered against. This is the
+same arithmetic `finalise()` uses to mark the paper, re-expressed in SQL in
+`scholarship_answer_facts`, and it reproduces the stored `correct_count`,
+`wrong_count`, `unanswered_count` and `score` exactly for all 573 papers that
+were marked online.
+
+### Papers with no per-question record
+
+Fifty of October's attempts carry `submit_reason = 'offline_proctored'`: their
+score was entered from a supervised offline sitting and their per-question
+counts are `NULL`. Whatever sits in their `answers` column does not reconstruct
+to that score, so **nothing may present a breakdown for them**. The guard is
+`marked_online` (`correct_count is not null`) in `scholarship_answer_facts`:
+every analytics view filters on it, and `admin_answersheet` returns
+`marked_online: false` with a plain explanation rather than a reconstructed
+sheet. A student must never be shown marks they did not earn, and an operator
+must never be shown a breakdown that contradicts the official score.
+
+If a future sitting is marked offline the same way, this keeps working with no
+change — but any new analytics must filter on `marked_online` too.
+
 ## One attempt per student, per test
 
 Each attempt row carries a `test_session` — the config key of the test it

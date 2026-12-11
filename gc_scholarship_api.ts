@@ -155,14 +155,29 @@ async function admin(body: Record<string, unknown>) {
   }
   const w = await windowState();
   const g = await resultGate();
+  const current = sessionKey(w.cfg);
+  // The dashboard can look at a past sitting: test_session has already moved
+  // to December, so without this October's 623 papers would be unreachable.
+  const session = clean(body.session, 32) || current;
 
-  const [lead, att, results, ties, leads] = await Promise.all([
-    db.from("scholarship_leads").select("id,is_demo"),
-    db.from("scholarship_attempts").select("status,submit_reason,score,is_demo")
-      .eq("test_session", sessionKey(w.cfg)),
-    db.from("scholarship_results").select("*").order("rank", { ascending: true }),
+  const [lead, att, allAtt, results, ties, leads,
+         qstats, sstats, dstats, buckets, activity, integrity] = await Promise.all([
+    db.from("scholarship_leads").select("id,is_demo,registered_at"),
+    db.from("scholarship_attempts")
+      .select("status,submit_reason,score,is_demo,correct_count,wrong_count,unanswered_count,duration_seconds")
+      .eq("test_session", session),
+    db.from("scholarship_attempts").select("test_session"),
+    db.from("scholarship_results_all").select("*")
+      .eq("test_session", session).order("rank", { ascending: true }),
     db.from("scholarship_tie_groups").select("*").order("rank", { ascending: true }),
     db.from("scholarship_lead_export").select("*").order("registered_at", { ascending: false }),
+    db.from("scholarship_question_stats").select("*").eq("test_session", session),
+    db.from("scholarship_subject_stats").select("*").eq("test_session", session),
+    db.from("scholarship_difficulty_stats").select("*").eq("test_session", session),
+    db.from("scholarship_score_buckets").select("*").eq("test_session", session)
+      .order("bucket_floor", { ascending: true }),
+    db.from("scholarship_activity_hourly").select("*").eq("test_session", session),
+    db.from("scholarship_integrity_all").select("*").eq("test_session", session),
   ]);
 
   const realLeads = (lead.data ?? []).filter((r) => r.is_demo !== true);
@@ -170,6 +185,19 @@ async function admin(body: Record<string, unknown>) {
   const done = realAtt.filter((a) => a.status !== "in_progress");
   const scores = done.map((a) => a.score ?? 0);
   const by = (reason: string) => done.filter((a) => a.submit_reason === reason).length;
+  const sum = (f: (a: Record<string, any>) => number) =>
+    done.reduce((t, a) => t + (f(a) || 0), 0);
+
+  // Papers whose per-question record is on file. The rest were marked at a
+  // supervised offline sitting: the score is official, the breakdown is not
+  // on file, and nothing here invents one.
+  const online = done.filter((a) => a.correct_count !== null);
+  const sessions = [...new Set((allAtt.data ?? []).map((r) => r.test_session))]
+    .filter(Boolean).sort().reverse();
+
+  const sorted = [...scores].sort((a, b) => a - b);
+  const pct = (p: number) =>
+    sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : null;
 
   return json({
     ok: true,
@@ -177,6 +205,9 @@ async function admin(body: Record<string, unknown>) {
     phase: w.phase,
     results_visible_at: g.at.toISOString(),
     results_published: g.ready,
+    session,
+    current_session: current,
+    sessions,
     summary: {
       registered: realLeads.length,
       started: realAtt.length,
@@ -187,16 +218,92 @@ async function admin(body: Record<string, unknown>) {
       auto_timer: by("timer"),
       auto_navigation: by("navigation"),
       auto_strikes: by("strikes"),
+      offline_proctored: by("offline_proctored"),
       highest: scores.length ? Math.max(...scores) : null,
       lowest: scores.length ? Math.min(...scores) : null,
       average: scores.length
         ? Math.round((scores.reduce((x, y) => x + y, 0) / scores.length) * 10) / 10
         : null,
+      median: pct(0.5),
+      p90: pct(0.9),
+      // Cohort-wide marks breakdown, over the papers that have one.
+      papers_with_breakdown: online.length,
+      total_correct: sum((a) => a.correct_count),
+      total_wrong: sum((a) => a.wrong_count),
+      total_unanswered: sum((a) => a.unanswered_count),
+      avg_minutes: online.length
+        ? Math.round(sum((a) => a.duration_seconds) / online.length / 6) / 10
+        : null,
     },
     leaderboard: results.data ?? [],
     tie_groups: ties.data ?? [],
     registrations: leads.data ?? [],
+    question_stats: qstats.data ?? [],
+    subject_stats: sstats.data ?? [],
+    difficulty_stats: dstats.data ?? [],
+    score_buckets: buckets.data ?? [],
+    activity: activity.data ?? [],
+    integrity: integrity.data ?? [],
   });
+}
+
+// ===========================================================================
+// admin_answersheet -- one student's paper, question by question. Reads the
+// scholarship_answersheet view, which resolves each stored answer back through
+// that attempt's own option shuffle; the view's marks sum to the attempt's
+// stored score for every paper marked online. A paper marked at an offline
+// sitting has no per-question record, and this says so rather than
+// reconstructing a breakdown that would contradict the official score.
+// ===========================================================================
+async function adminAnswersheet(body: Record<string, unknown>) {
+  if (!(await isAdmin(body))) {
+    return fail("unauthorized", "That admin key is not valid.", 401);
+  }
+  const phone = clean(body.phone, 10);
+  if (!/^[6-9]\d{9}$/.test(phone)) {
+    return fail("bad_phone", "Enter the student's 10-digit number.", 400);
+  }
+  const w = await windowState();
+  const session = clean(body.session, 32) || sessionKey(w.cfg);
+
+  const { data: lead } = await db.from("scholarship_leads")
+    .select("id,name,phone,registered_at").eq("phone", phone).maybeSingle();
+  if (!lead) return fail("not_found", "No registration on that number.", 404);
+
+  const { data: att } = await db.from("scholarship_attempts")
+    .select("*").eq("lead_id", lead.id).eq("test_session", session).maybeSingle();
+  if (!att) {
+    return json({
+      ok: true, lead, session, attempt: null,
+      note: "This student did not sit the test in this session.",
+    });
+  }
+
+  const { data: rank } = await db.from("scholarship_results_all")
+    .select("rank,scholarship").eq("test_session", session).eq("phone", phone).maybeSingle();
+
+  const attempt = {
+    status: att.status, submit_reason: att.submit_reason, score: att.score,
+    correct: att.correct_count, wrong: att.wrong_count, unanswered: att.unanswered_count,
+    total: (att.question_ids ?? []).length,
+    started_at: att.started_at, submitted_at: att.submitted_at,
+    duration_seconds: att.duration_seconds, strikes: att.strikes,
+    disqualified: att.disqualified,
+    rank: rank?.rank ?? null, scholarship: rank?.scholarship ?? null,
+  };
+
+  if (att.correct_count === null) {
+    return json({
+      ok: true, lead, session, attempt, sheet: [], marked_online: false,
+      note: "This paper was marked at a supervised offline sitting. The score "
+          + "on file is the official one; there is no per-question record for it.",
+    });
+  }
+
+  const { data: sheet } = await db.from("scholarship_answersheet")
+    .select("*").eq("attempt_id", att.id).order("q_no", { ascending: true });
+
+  return json({ ok: true, lead, session, attempt, marked_online: true, sheet: sheet ?? [] });
 }
 
 // ===========================================================================
@@ -807,6 +914,7 @@ Deno.serve(async (req: Request) => {
       case "result":   return await result(body);
       case "gift_claim": return await giftClaim(body);
       case "admin":    return await admin(body);
+      case "admin_answersheet": return await adminAnswersheet(body);
       default:         return fail("bad_action", "Unknown action.");
     }
   } catch (e) {
