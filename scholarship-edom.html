@@ -496,6 +496,9 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
 <!-- ══════════ SCREEN: LANDING ══════════ -->
 <div id="demo-bar">DEMO — INTERNAL DRY RUN
   <span>&nbsp;·&nbsp; the live page opens at 6:00 PM on Tue 16 Dec. Nothing here counts.</span></div>
+<div id="demo-nokey" style="display:none;background:#B91C1C;color:#fff;padding:10px 14px;
+  text-align:center;font-size:13px;font-weight:700">No dry-run key in this tab.
+  <span style="font-weight:400">Open this page as /scholarship-edom#k=&lt;demo_key&gt; to use it.</span></div>
 
 <div class="screen active" id="s-landing">
   <div class="topbar"><div class="wrap">
@@ -993,7 +996,14 @@ var LS = 'gcb_schol_v1';
 // Kept in scholarship_config so the link can be rotated without a redeploy;
 // this literal is the fallback if the status call has not landed yet.
 var WA_URL = 'https://chat.whatsapp.com/Ho92fbDgoMA7fCVTBNpgh0';
-var DEMO_KEY = 'gcb-rehearse-582eec2d06330c31a378cd27e06f';   // dry-run only; absent from the live page
+var DEMO_KEY = (function () {
+  var m = /(?:^|[#&])k=([A-Za-z0-9_-]{8,80})/.exec(location.hash || '');
+  try {
+    if (m) { sessionStorage.setItem('gcb_dry_key', m[1]);
+             history.replaceState(null, '', location.pathname + location.search); }
+    return sessionStorage.getItem('gcb_dry_key') || '';
+  } catch (e) { return m ? m[1] : ''; }
+})();   // dry-run only; absent from the live page
 var TAB_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
 
 /* --- tiny helpers ------------------------------------------------------- */
@@ -1099,7 +1109,8 @@ function applyStatus(st) {
   S.tabAway = st.tab_away_seconds || 10;
   if (st.results_visible_at)  S.resultsAt = new Date(st.results_visible_at).getTime();
   if (st.winners_announce_at) S.winnersAt = new Date(st.winners_announce_at).getTime();
-  if (st.whatsapp_url) { WA_URL = st.whatsapp_url; applyWaLinks(); }
+  if (st.whatsapp_url) { WA_URL = st.whatsapp_url; applyWaLinks();
+if (!DEMO_KEY) $('demo-nokey').style.display = 'block'; }
   if (st.lead_id) { S.leadId = st.lead_id; S.name = st.name; }
   paintPhase(st.attempt_status);
 }
