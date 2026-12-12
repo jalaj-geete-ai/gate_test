@@ -546,12 +546,38 @@ async function start(req: Request, body: Record<string, unknown>) {
   }
 
   if (prior && prior.status === "in_progress") {
+    const over = w.now >= new Date(prior.expires_at);
+
+    // Who is asking? This endpoint identifies a student by phone number, and a
+    // phone number is not a secret -- they are swapped in WhatsApp groups all
+    // day. The branch below SUBMITS the paper on the caller's say-so, so
+    // without this check one unauthenticated request ends any student's live
+    // test. The device id is random, kept in localStorage, and survives the
+    // refresh this branch exists to handle, so the student who actually
+    // refreshed still passes while a stranger does not.
+    const tok = clean(body.token, 64);
+    const dev = clean(body.device_id, 64);
+    const owns = (!!tok && tok === prior.token)
+      || (!!prior.device_id && !!dev && dev === prior.device_id);
+
+    // Once the clock has run out there is nothing left to protect: anyone may
+    // trigger the close-out, and the marks are the ones autosaved in time.
+    if (!owns && !over) {
+      await db.from("scholarship_events").insert({
+        attempt_id: prior.id, lead_id: lead.id, kind: "foreign_start", counted: false,
+        detail: { ip: clientIp(req), device_id: dev || null },
+      });
+      return fail("in_progress_elsewhere",
+        "A test is already running on this number on another device. It will be "
+        + "submitted automatically when the time runs out. If that was not you, "
+        + "contact support straight away.", 409);
+    }
+
     // The student opened the paper, left it, and has come back. Leaving ends
     // the attempt: resuming would make a refresh the way to shake off
     // accumulated strikes, which is exactly the hole the strike rule exists
     // to close. The answers autosaved up to that point are what gets marked,
     // so they lose the remaining time rather than the work.
-    const over = w.now >= new Date(prior.expires_at);
     await finalise(prior, prior.answers ?? {},
       over ? "timer" : "navigation",
       over ? "expired" : "auto_submitted");
@@ -612,6 +638,23 @@ async function start(req: Request, body: Record<string, unknown>) {
   }
   if (error) return fail("db_error", "Could not start the test. Please try again.", 500);
 
+  // Was this device ever used to register this student? It is not proof of
+  // identity -- anyone can register a number they know -- but a paper drawn on
+  // a device that never registered the student is the single most useful
+  // signal available when deciding, afterwards, whether they sat it themselves.
+  const startDev = clean(body.device_id, 64);
+  const { count: knownDevice } = await db.from("scholarship_signups")
+    .select("id", { count: "exact", head: true })
+    .eq("lead_id", lead.id).eq("device_id", startDev);
+  await db.from("scholarship_events").insert({
+    attempt_id: created.id, lead_id: lead.id, kind: "paper_issued", counted: false,
+    detail: {
+      ip: clientIp(req), device_id: startDev || null,
+      device_registered_this_lead: (knownDevice ?? 0) > 0,
+      identified_by: clean(body.lead_id, 40) ? "lead_id" : "phone",
+    },
+  });
+
   return json({
     ok: true, resumed: false, token: created.token, name: lead.name,
     questions: await buildPaper(qids, order), answers: {}, marked_review: [], strikes: 0,
@@ -651,6 +694,17 @@ async function sync(body: Record<string, unknown>) {
   }
 
   const now = new Date();
+  // The countdown runs in the student's own browser, so it is not a limit --
+  // a token read off the network tab is enough to keep writing answers for as
+  // long as you like. The deadline has to be checked here as well. The grace
+  // is for a request that left on time and arrived late on a slow phone
+  // connection; it is not extra thinking time.
+  if (now.getTime() > new Date(att.expires_at).getTime() + LATE_GRACE_MS) {
+    await finalise(att, att.answers ?? {}, "timer", "auto_submitted");
+    return fail("time_over", "Your time is over, and the test has been submitted "
+      + "with the answers saved before the deadline.", 409);
+  }
+
   const patch: Record<string, unknown> = { last_seen_at: now.toISOString() };
   if (body.answers && typeof body.answers === "object") patch.answers = body.answers;
   if (Array.isArray(body.marked_review)) patch.marked_review = body.marked_review;
@@ -699,9 +753,15 @@ async function submit(body: Record<string, unknown>) {
     });
   }
 
-  const answers = (body.answers && typeof body.answers === "object")
-    ? body.answers as Record<string, number> : (att.answers ?? {});
-  const reason = clean(body.reason, 20) || "manual";
+  // Same reasoning as sync: after the deadline the answers in the request are
+  // not trusted, and the paper is marked on what was autosaved while the clock
+  // was still running.
+  const late = Date.now() > new Date(att.expires_at).getTime() + LATE_GRACE_MS;
+  const answers = late
+    ? (att.answers ?? {})
+    : ((body.answers && typeof body.answers === "object")
+        ? body.answers as Record<string, number> : (att.answers ?? {}));
+  const reason = late ? "timer" : (clean(body.reason, 20) || "manual");
   const r = await finalise(att, answers, reason,
     reason === "manual" ? "submitted" : "auto_submitted");
 
@@ -886,6 +946,10 @@ async function result(body: Record<string, unknown>) {
 // Scores the paper against the key and closes the attempt out. Answers arrive
 // as a display position; option_order maps that back to the real option, so a
 // student reading the network tab learns nothing about which one is right.
+// A request that left before the deadline can still arrive after it on a bad
+// phone connection. Thirty seconds covers that without being worth gaming.
+const LATE_GRACE_MS = 30_000;
+
 async function finalise(
   att: Record<string, any>,
   answers: Record<string, number>,
