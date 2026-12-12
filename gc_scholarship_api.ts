@@ -121,9 +121,30 @@ async function resultGate() {
 // go-live. Everything a demo caller creates is flagged is_demo and filtered
 // out of every reporting view, so a rehearsal cannot reach the leaderboard,
 // the CRM export or the integrity review.
+// A request that left before the deadline can still arrive after it on a bad
+// phone connection. Thirty seconds covers that without being worth gaming.
+const LATE_GRACE_MS = 30_000;
+
+// How long before the sitting the dry run stops working, whatever the config
+// says. The rehearsal is for the days beforehand, not for the morning of.
+const DEMO_LOCKOUT_MS = 6 * 60 * 60_000;
+
 async function isDemo(body: Record<string, unknown>): Promise<boolean> {
   const c = await config();
   if (c.demo_enabled === "false") return false;
+
+  // A dry-run caller steps past the window check and gets its attempt deleted
+  // so it can run again, which on the day of the sitting is unlimited retakes
+  // and the paper handed out early. Turning the flag off before the sitting is
+  // a thing a person has to remember, and the one time it is forgotten is the
+  // time it matters, so the clock refuses the dry run regardless: from six
+  // hours before the window opens until the sitting is closed, there is no
+  // demo mode at all.
+  const open = new Date(c.window_open_utc).getTime();
+  const close = new Date(c.window_close_utc).getTime();
+  const now = Date.now();
+  if (now >= open - DEMO_LOCKOUT_MS && now < close) return false;
+
   const k = clean(body.demo_key, 64);
   return !!k && !!c.demo_key && k === c.demo_key;
 }
@@ -946,10 +967,6 @@ async function result(body: Record<string, unknown>) {
 // Scores the paper against the key and closes the attempt out. Answers arrive
 // as a display position; option_order maps that back to the real option, so a
 // student reading the network tab learns nothing about which one is right.
-// A request that left before the deadline can still arrive after it on a bad
-// phone connection. Thirty seconds covers that without being worth gaming.
-const LATE_GRACE_MS = 30_000;
-
 async function finalise(
   att: Record<string, any>,
   answers: Record<string, number>,
