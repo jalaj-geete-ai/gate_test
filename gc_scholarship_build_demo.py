@@ -76,8 +76,10 @@ sub("body: JSON.stringify(Object.assign({ action: action }, body || {}))",
 # (#k=...), which browsers do not send to the server and Cloudflare therefore
 # never logs. This repository is public: a key committed here is a published
 # key, and while the dry run is enabled a published key hands anyone the whole
-# paper. Open the page as  /scholarship-edom#k=<the demo_key from config>
-# and it remembers the key in sessionStorage for the rest of that tab.
+# paper. Open the page as  /scholarship-edom#k=<the demo_key from config>.
+# The fragment is left in the address bar on purpose, so that URL stays a
+# working link: a phone that reopens the page in a fresh webview has no
+# sessionStorage to fall back on.
 sub("var WA_URL = 'https://chat.whatsapp.com/Ho92fbDgoMA7fCVTBNpgh0';",
     "var WA_URL = 'https://chat.whatsapp.com/Ho92fbDgoMA7fCVTBNpgh0';\n"
     "var DEMO_KEY = (function () {\n"
