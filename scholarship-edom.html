@@ -497,8 +497,9 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
 <div id="demo-bar">DEMO — INTERNAL DRY RUN
   <span>&nbsp;·&nbsp; the live page opens at 6:00 PM on Tue 16 Dec. Nothing here counts.</span></div>
 <div id="demo-nokey" style="display:none;background:#B91C1C;color:#fff;padding:10px 14px;
-  text-align:center;font-size:13px;font-weight:700">No dry-run key in this tab.
-  <span style="font-weight:400">Open this page as /scholarship-edom#k=&lt;demo_key&gt; to use it.</span></div>
+  text-align:center;font-size:13px;font-weight:700">This link is missing its dry-run key.
+  <span style="font-weight:400">Open the full link you were given, the part from
+  <code>#k=</code> onwards included. A shortened copy of this address will not work.</span></div>
 
 <div class="screen active" id="s-landing">
   <div class="topbar"><div class="wrap">
@@ -998,11 +999,17 @@ var LS = 'gcb_schol_v1';
 var WA_URL = 'https://chat.whatsapp.com/Ho92fbDgoMA7fCVTBNpgh0';
 var DEMO_KEY = (function () {
   var m = /(?:^|[#&])k=([A-Za-z0-9_-]{8,80})/.exec(location.hash || '');
-  try {
-    if (m) { sessionStorage.setItem('gcb_dry_key', m[1]);
-             history.replaceState(null, '', location.pathname + location.search); }
-    return sessionStorage.getItem('gcb_dry_key') || '';
-  } catch (e) { return m ? m[1] : ''; }
+  // The fragment in the address bar wins, and it is LEFT THERE. Stripping
+  // it bought nothing -- a fragment never reaches the server either way --
+  // and it cost the thing that matters on a phone: once stripped, the URL
+  // on screen is no longer a working link, so a refresh in a new webview, a
+  // bookmark, or a tap from a chat app lands on a page with no key at all.
+  // sessionStorage is now only a fallback for a tab that lost the hash.
+  if (m) {
+    try { sessionStorage.setItem('gcb_dry_key', m[1]); } catch (e) {}
+    return m[1];
+  }
+  try { return sessionStorage.getItem('gcb_dry_key') || ''; } catch (e) { return ''; }
 })();   // dry-run only; absent from the live page
 var TAB_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
 
