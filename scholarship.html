@@ -36,7 +36,11 @@ body{
   -webkit-font-smoothing:antialiased; line-height:1.55;
 }
 /* During the test nothing is selectable. Inputs opt back in below. */
-body.exam-mode{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* overscroll-behavior stops the pull-down-to-refresh gesture on Android while
+   the paper is open. A thumb reaching for the top of a long question should
+   not be able to reload the test by accident; deliberate reloads still warn. */
+body.exam-mode{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  overscroll-behavior-y:contain}
 input,textarea{user-select:text;-webkit-user-select:text}
 /* A printed page is just another way to carry the paper out of the room. */
 @media print{body{display:none!important}}
@@ -902,6 +906,19 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
   <div class="actions">
     <button class="btn btn-ghost" id="btn-cancel-sub">Keep working</button>
     <button class="btn btn-primary" id="btn-confirm-sub">Yes, submit</button>
+  </div>
+</div></div>
+
+<div class="ov" id="ov-leave"><div class="modal strike">
+  <div class="icon">&#9888;&#65039;</div>
+  <h3>Leave the test?</h3>
+  <p>If you leave this page now, <b>your paper will be submitted</b> with the answers
+  you have given so far, and <b>you will not be able to take this test again</b>.
+  This is your only attempt.</p>
+  <p id="leave-tally" style="font-size:13px;color:var(--text-3);margin-top:12px"></p>
+  <div class="actions">
+    <button class="btn btn-primary" id="btn-leave-stay" style="flex:1">Stay in the test</button>
+    <button class="btn btn-danger" id="btn-leave-go">Submit and leave</button>
   </div>
 </div></div>
 
@@ -2075,13 +2092,42 @@ var PROCTOR = (function () {
     } catch (err) { /* the server closes it out on the next start anyway */ }
   });
 
-  // The back button inside the test. A history entry is pushed when the
-  // paper opens so back lands here rather than silently leaving the site,
-  // which lets us close the attempt out and say why.
+  // The back button inside the test. A history entry is pushed when the paper
+  // opens so back lands on ours rather than silently leaving the site.
+  //
+  // It used to submit the paper there and then, which is a harsh thing to do
+  // to a thumb that caught the edge of the screen. popstate fires only after
+  // the browser has already moved, so it cannot be cancelled -- but our entry
+  // can be put straight back, which leaves the student exactly where they
+  // were. Then we ask. Staying costs them nothing; leaving is their choice,
+  // spelled out before they make it.
+  var asking = false;
+  function askToLeave() {
+    asking = true;
+    var ans = 0;
+    for (var k in S.answers) {
+      var v = S.answers[k];
+      if (v !== undefined && v !== null && v >= 0) ans++;
+    }
+    $('leave-tally').textContent = 'You have answered ' + ans + ' of '
+      + (S.questions || []).length + '. Anything left blank will be marked unanswered.';
+    quiet = true;              // being asked is not a strike
+    overlay('ov-leave', true);
+  }
   window.addEventListener('popstate', function () {
     if (!S.running || S.submitted) return;
+    try { history.pushState({ gcbTest: 1 }, '', location.href); } catch (e) {}
+    if (!asking) askToLeave();
+  });
+  $('btn-leave-stay').addEventListener('click', function () {
+    overlay('ov-leave', false); asking = false; quiet = false;
+    log('leave_cancelled', {}, false);
+    requestFullscreen();
+  });
+  $('btn-leave-go').addEventListener('click', function () {
+    overlay('ov-leave', false); asking = false;
     finishTest('navigation', 'Test submitted',
-      'Your paper was submitted because you left the test page. '
+      'Your paper was submitted because you chose to leave the test page. '
       + 'The answers you had completed were saved.');
   });
 
