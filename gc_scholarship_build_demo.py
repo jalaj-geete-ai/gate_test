@@ -55,8 +55,9 @@ sub('<div class="screen active" id="s-landing">',
     """<div id="demo-bar">DEMO — INTERNAL DRY RUN
   <span>&nbsp;·&nbsp; the live page opens at 6:00 PM on Tue 16 Dec. Nothing here counts.</span></div>
 <div id="demo-nokey" style="display:none;background:#B91C1C;color:#fff;padding:10px 14px;
-  text-align:center;font-size:13px;font-weight:700">No dry-run key in this tab.
-  <span style="font-weight:400">Open this page as /scholarship-edom#k=&lt;demo_key&gt; to use it.</span></div>
+  text-align:center;font-size:13px;font-weight:700">This link is missing its dry-run key.
+  <span style="font-weight:400">Open the full link you were given, the part from
+  <code>#k=</code> onwards included. A shortened copy of this address will not work.</span></div>
 
 <div class="screen active" id="s-landing">""", 'demo bar markup')
 
@@ -81,11 +82,17 @@ sub("var WA_URL = 'https://chat.whatsapp.com/Ho92fbDgoMA7fCVTBNpgh0';",
     "var WA_URL = 'https://chat.whatsapp.com/Ho92fbDgoMA7fCVTBNpgh0';\n"
     "var DEMO_KEY = (function () {\n"
     "  var m = /(?:^|[#&])k=([A-Za-z0-9_-]{8,80})/.exec(location.hash || '');\n"
-    "  try {\n"
-    "    if (m) { sessionStorage.setItem('gcb_dry_key', m[1]);\n"
-    "             history.replaceState(null, '', location.pathname + location.search); }\n"
-    "    return sessionStorage.getItem('gcb_dry_key') || '';\n"
-    "  } catch (e) { return m ? m[1] : ''; }\n"
+    "  // The fragment in the address bar wins, and it is LEFT THERE. Stripping\n"
+    "  // it bought nothing -- a fragment never reaches the server either way --\n"
+    "  // and it cost the thing that matters on a phone: once stripped, the URL\n"
+    "  // on screen is no longer a working link, so a refresh in a new webview, a\n"
+    "  // bookmark, or a tap from a chat app lands on a page with no key at all.\n"
+    "  // sessionStorage is now only a fallback for a tab that lost the hash.\n"
+    "  if (m) {\n"
+    "    try { sessionStorage.setItem('gcb_dry_key', m[1]); } catch (e) {}\n"
+    "    return m[1];\n"
+    "  }\n"
+    "  try { return sessionStorage.getItem('gcb_dry_key') || ''; } catch (e) { return ''; }\n"
     "})();   // dry-run only; absent from the live page",
     'demo key constant')
 
