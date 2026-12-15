@@ -156,6 +156,54 @@ async function isDemo(body: Record<string, unknown>): Promise<boolean> {
 // Reads come from the three reporting views, which already exclude demo rows
 // and carry rank, tie groups and the prize band.
 // ===========================================================================
+// --- the CRM ---------------------------------------------------------------
+// The CRM is a different Supabase project, so this is a cross-project read and
+// it needs its own credentials. They are edge-function secrets and never reach
+// the browser: the dashboard asks this function, and this function asks the
+// CRM. Without the secrets the dashboard still works and the three CRM columns
+// simply read as not linked, which is also what happens if the CRM is down --
+// a scholarship dashboard must not go dark because another project did.
+const CRM_URL = Deno.env.get("CRM_SUPABASE_URL") ?? "";
+const CRM_KEY = Deno.env.get("CRM_SERVICE_ROLE_KEY") ?? "";
+const crmConfigured = () => !!CRM_URL && !!CRM_KEY;
+
+type CrmHit = { bd: string | null; lead_status: string | null };
+
+// Both sides store ten digits, but a handful of CRM rows carry a 91 country
+// code. Comparing the last ten digits matches those without widening anything:
+// two different Indian mobiles never share their last ten.
+const last10 = (p: string) => p.replace(/[^0-9]/g, "").slice(-10);
+
+async function crmLookup(phones: string[]): Promise<Record<string, CrmHit>> {
+  const out: Record<string, CrmHit> = {};
+  if (!crmConfigured() || phones.length === 0) return out;
+  const crm = createClient(CRM_URL, CRM_KEY, { auth: { persistSession: false } });
+
+  // assigned_bd is a uuid; the dashboard wants the person's name.
+  const bdName: Record<string, string> = {};
+  const { data: bds } = await crm.from("v2_bd_members").select("id,name");
+  for (const b of bds ?? []) bdName[String(b.id)] = String(b.name ?? "");
+
+  // The phone list goes into the query string, so it is sent in chunks: nine
+  // hundred numbers in one URL is past what the gateway accepts.
+  const CHUNK = 120;
+  for (let i = 0; i < phones.length; i += CHUNK) {
+    const slice = phones.slice(i, i + CHUNK);
+    const variants = slice.flatMap((p) => [p, "91" + p, "+91" + p]);
+    const { data, error } = await crm.from("v2_leads")
+      .select("phone,assigned_bd,lead_status").in("phone", variants);
+    if (error) throw new Error("crm: " + error.message);
+    for (const r of data ?? []) {
+      const bd = r.assigned_bd ? (bdName[String(r.assigned_bd)] || "unknown BD") : null;
+      out[last10(String(r.phone))] = {
+        bd,
+        lead_status: (r.lead_status as string) ?? null,
+      };
+    }
+  }
+  return out;
+}
+
 async function isAdmin(body: Record<string, unknown>): Promise<boolean> {
   const c = await config();
   const k = clean(body.admin_key, 80);
@@ -241,6 +289,42 @@ async function admin(body: Record<string, unknown>) {
     .sort((a, b) => b.count - a.count);
   const topSource = srcRows.length ? srcRows[0].source : null;
 
+  // Which of these people the CRM already knows, and which are genuinely new.
+  // One lookup covers every view, so the leaderboard, the registrations list
+  // and the integrity list cannot disagree with each other. It is wrapped
+  // because an admin dashboard going blank over an optional column is a worse
+  // failure than the column being empty.
+  const phoneSet = new Set<string>();
+  for (const rows of [leads.data ?? [], results.data ?? [], integrity.data ?? []]) {
+    for (const r of rows) if (r.phone) phoneSet.add(last10(String(r.phone)));
+  }
+  let crm: Record<string, CrmHit> = {};
+  let crmLinked = crmConfigured();
+  let crmError: string | null = crmLinked ? null : "CRM credentials are not set on this function.";
+  if (crmLinked) {
+    try {
+      crm = await crmLookup([...phoneSet]);
+    } catch (e) {
+      crmLinked = false;
+      crmError = String((e as Error).message || e).slice(0, 200);
+    }
+  }
+  // An empty string rather than "new" when the CRM could not be reached: the
+  // dashboard must never call somebody a new lead on the strength of a lookup
+  // that did not happen.
+  const withCrm = (rows: Record<string, unknown>[]) => rows.map((r) => {
+    const hit = r.phone ? crm[last10(String(r.phone))] : undefined;
+    return {
+      ...r,
+      crm_match: crmLinked ? (hit ? "existing" : "new") : "",
+      crm_bd: hit?.bd ?? "",
+      crm_lead_status: hit?.lead_status ?? "",
+    };
+  });
+  const regRows = withCrm(leads.data ?? []);
+  const crmExisting = crmLinked
+    ? regRows.filter((r) => r.crm_match === "existing").length : null;
+
   const sorted = [...scores].sort((a, b) => a - b);
   const pct = (p: number) =>
     sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : null;
@@ -263,6 +347,8 @@ async function admin(body: Record<string, unknown>) {
       registered_last_24h: last24,
       sources: Object.keys(srcCount).length,
       top_source: topSource,
+      crm_existing: crmExisting,
+      crm_new: crmExisting === null ? null : realLeads.length - crmExisting,
       submitted_manually: by("manual"),
       auto_timer: by("timer"),
       auto_navigation: by("navigation"),
@@ -284,15 +370,17 @@ async function admin(body: Record<string, unknown>) {
         ? Math.round(sum((a) => a.duration_seconds) / online.length / 6) / 10
         : null,
     },
-    leaderboard: results.data ?? [],
+    crm_linked: crmLinked,
+    crm_error: crmError,
+    leaderboard: withCrm(results.data ?? []),
     tie_groups: ties.data ?? [],
-    registrations: leads.data ?? [], source_stats: srcRows,
+    registrations: regRows, source_stats: srcRows,
     question_stats: qstats.data ?? [],
     subject_stats: sstats.data ?? [],
     difficulty_stats: dstats.data ?? [],
     score_buckets: buckets.data ?? [],
     activity: activity.data ?? [],
-    integrity: integrity.data ?? [],
+    integrity: withCrm(integrity.data ?? []),
   });
 }
 
