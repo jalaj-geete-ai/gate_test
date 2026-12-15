@@ -572,12 +572,18 @@ function paintStats() {
   // did not happen, say so loudly and leave the column blank rather than
   // filling it in with a guess.
   var cw = $('crmwarn');
-  if (DATA.crm_linked === false) {
+  // Anything but an explicit true. A missing field means this page is talking
+  // to an API that predates the CRM lookup, which is just as much "nobody
+  // asked the CRM" as a failed lookup is, and must read the same way.
+  if (DATA.crm_linked !== true) {
     cw.style.display = 'block';
     cw.innerHTML = '<b>The CRM was not reached, so the three CRM columns are blank.</b> '
       + 'Blank here means <b>not checked</b>, not "new lead" &mdash; do not treat these rows as '
       + 'fresh leads. ' + (DATA.crm_error ? '<span style="opacity:.8">Reason: '
-      + esc(DATA.crm_error) + '</span>' : '');
+      + esc(DATA.crm_error) + '</span>'
+      : (DATA.crm_linked === undefined
+          ? '<span style="opacity:.8">Reason: the API has not been updated with the CRM '
+            + 'lookup yet.</span>' : ''));
   } else { cw.style.display = 'none'; }
 }
 
