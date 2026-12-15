@@ -189,6 +189,7 @@ tbody tr:last-child td{border-bottom:none}
     <div id="stranded" class="note" style="display:none;background:var(--danger-pale);
          border-color:#FECACA;color:#7F1D1D"></div>
     <div id="gatewarn" class="note" style="display:none"></div>
+    <div id="crmwarn" class="note" style="display:none;background:var(--danger-pale)"></div>
     <div class="stats" id="stats"></div>
 
     <div class="tabs">
@@ -259,6 +260,9 @@ var COLS = {
     { k: 'rank', t: 'Rank', cls: 'rank' },
     { k: 'name', t: 'Name' },
     { k: 'phone', t: 'Mobile' },
+    { k: 'crm_match', t: 'In CRM', fmt: 'crm' },
+    { k: 'crm_bd', t: 'Mapped BD' },
+    { k: 'crm_lead_status', t: 'CRM lead status', fmt: 'crmstatus' },
     { k: 'score', t: 'Score', cls: 'score num' },
     { k: 'correct', t: 'Correct', cls: 'num' },
     { k: 'wrong', t: 'Wrong', cls: 'num' },
@@ -274,6 +278,9 @@ var COLS = {
   registrations: [
     { k: 'name', t: 'Name' },
     { k: 'phone', t: 'Mobile' },
+    { k: 'crm_match', t: 'In CRM', fmt: 'crm' },
+    { k: 'crm_bd', t: 'Mapped BD' },
+    { k: 'crm_lead_status', t: 'CRM lead status', fmt: 'crmstatus' },
     { k: 'registered_at', t: 'Registered', fmt: 'time' },
     { k: 'test_status', t: 'Test status', fmt: 'status' },
     { k: 'score', t: 'Score', cls: 'score num' },
@@ -300,6 +307,9 @@ var COLS = {
   integrity: [
     { k: 'name', t: 'Name' },
     { k: 'phone', t: 'Mobile' },
+    { k: 'crm_match', t: 'In CRM', fmt: 'crm' },
+    { k: 'crm_bd', t: 'Mapped BD' },
+    { k: 'crm_lead_status', t: 'CRM lead status', fmt: 'crmstatus' },
     { k: 'score', t: 'Score', cls: 'score num' },
     { k: 'strikes', t: 'Strikes', cls: 'num', fmt: 'strikes' },
     { k: 'brief_switches', t: 'Tab switches', cls: 'num' },
@@ -352,12 +362,27 @@ function dur(v) {
   return m + ':' + (sec < 10 ? '0' : '') + sec;
 }
 // Plain text for the export — the pills are presentation only.
+/* The CRM's own wording is snake_case built for a database. These are the
+   same values written the way a person reads them, used on screen and in
+   every download so the two always say the same thing. */
+var CRM_STATUS = {
+  not_interested: 'Not interested', no_answer: 'No answer', invalid: 'Invalid',
+  call_back_later: 'Call back later', just_exploring: 'Just exploring',
+  need_time: 'Needs time', pending: 'Pending', need_counselling: 'Needs counselling',
+  interested: 'Interested', admission_done: 'Admission done'
+};
+function crmStatusText(v) {
+  if (!v) return '';
+  return CRM_STATUS[v] || String(v).replace(/_/g, ' ');
+}
 function plain(row, c) {
   var v = row[c.k];
   if (c.fmt === 'time') return ist(v);
   if (c.fmt === 'dur') return dur(v);
   if (c.fmt === 'flag') return v ? 'YES' : '';
   if (c.fmt === 'pct') return (v === null || v === undefined) ? '' : v + '%';
+  if (c.fmt === 'crm') return v === 'existing' ? 'Existing' : (v === 'new' ? 'New' : '');
+  if (c.fmt === 'crmstatus') return crmStatusText(v);
   if (v === null || v === undefined) return '';
   return String(v);
 }
@@ -382,6 +407,18 @@ function cell(row, c) {
               in_progress: ['rev', 'Writing now'], not_started: ['', 'Not started'] };
     var y = s[v] || ['', v || 'Not started'];
     return '<span class="pill ' + y[0] + '">' + esc(y[1]) + '</span>';
+  }
+  if (c.fmt === 'crm') {
+    if (v === 'existing') return '<span class="pill cyan">Existing</span>';
+    if (v === 'new') return '<span class="pill ok">New</span>';
+    return '<span style="color:var(--text-3)">\u2014</span>';
+  }
+  if (c.fmt === 'crmstatus') {
+    if (!v) return '';
+    var warm = { interested: 'ok', admission_done: 'gold', need_counselling: 'cyan',
+                 call_back_later: 'rev', just_exploring: 'rev', need_time: 'rev',
+                 pending: 'rev', not_interested: 'bad', invalid: 'bad', no_answer: 'warn' };
+    return '<span class="pill ' + (warm[v] || '') + '">' + esc(crmStatusText(v)) + '</span>';
   }
   if (c.fmt === 'strikes') {
     if (!v) return '<span style="color:var(--text-3)">0</span>';
@@ -478,7 +515,9 @@ function paintStats() {
     ['brand', s.registered, 'Registered for this test'],
     ['good', s.registered_last_24h, 'New in last 24h'],
     ['', s.top_source || '\u2014', 'Top source'],
-    ['', s.sources || 0, 'Distinct sources']
+    ['', s.sources || 0, 'Distinct sources'],
+    ['', s.crm_existing, 'Already in the CRM'],
+    ['good', s.crm_new, 'New to the CRM']
   ];
   $('stats').innerHTML = cards.map(function (c) {
     var v = (c[1] === null || c[1] === undefined) ? '&mdash;' : c[1];
@@ -526,6 +565,20 @@ function paintStats() {
       + 'answer key until <b>' + ist(DATA.results_visible_at) + '</b>. Ranks below are live and '
       + 'will keep moving while attempts are still coming in.';
   } else { w.style.display = 'none'; }
+
+  // An empty CRM column has two very different meanings -- this person is not
+  // in the CRM, or nobody asked the CRM -- and a sales team acting on the
+  // wrong one would call the same lead twice or not at all. So when the lookup
+  // did not happen, say so loudly and leave the column blank rather than
+  // filling it in with a guess.
+  var cw = $('crmwarn');
+  if (DATA.crm_linked === false) {
+    cw.style.display = 'block';
+    cw.innerHTML = '<b>The CRM was not reached, so the three CRM columns are blank.</b> '
+      + 'Blank here means <b>not checked</b>, not "new lead" &mdash; do not treat these rows as '
+      + 'fresh leads. ' + (DATA.crm_error ? '<span style="opacity:.8">Reason: '
+      + esc(DATA.crm_error) + '</span>' : '');
+  } else { cw.style.display = 'none'; }
 }
 
 /* ---- marks breakdown ---------------------------------------------------- */
