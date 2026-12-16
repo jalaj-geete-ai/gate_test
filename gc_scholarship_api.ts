@@ -714,9 +714,29 @@ async function start(req: Request, body: Record<string, unknown>) {
   // Draw the paper. Each student gets a different subset in a different
   // order with the options shuffled, so a screenshot shared mid-window is
   // worth very little to whoever receives it.
+  //
+  // A demo run draws from the RETIRED questions instead of the live ones. The
+  // dry-run page exists to be screenshotted -- the walkthrough sent out as
+  // instructions is made from it -- and a screenshot of a live question is a
+  // leaked question however carefully it is cropped. The retired pool is a
+  // real paper that has already been sat, so the demo still looks and behaves
+  // exactly like the test while showing nothing a student will be marked on.
+  // Everything downstream keys off the question ids stored on the attempt, so
+  // marking and the answer sheet work on a retired paper unchanged.
+  //
+  // The retired rows are not all real questions: most of them are the original
+  // "[PLACEHOLDER n -- replace before go-live] What is 10 + 12?" seed rows,
+  // which would make a walkthrough sent to students look unfinished. They
+  // announce themselves in their own text, so they are excluded by it rather
+  // than by an id range that would silently rot the next time the pool is
+  // topped up. If that ever leaves nothing behind, the no_questions error
+  // below says so in the dry run instead of quietly serving arithmetic.
   const wanted = num(c, "questions_per_paper", 30);
-  const { data: pool } = await db.from("scholarship_questions")
-    .select("id,options").eq("active", true);
+  const poolQuery = db.from("scholarship_questions")
+    .select("id,options").eq("active", !demo);
+  const { data: pool } = await (demo
+    ? poolQuery.not("question", "ilike", "%PLACEHOLDER%")
+    : poolQuery);
   if (!pool || pool.length === 0) {
     return fail("no_questions", "The question paper is not ready. Please contact support.", 503);
   }
