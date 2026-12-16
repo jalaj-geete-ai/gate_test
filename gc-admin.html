@@ -597,23 +597,6 @@ function renderInsights() {
   var tc = s.total_correct || 0, tw = s.total_wrong || 0, tu = s.total_unanswered || 0;
   var tot = tc + tw + tu;
 
-  // Where this sitting's registrations came from. Shown first because during
-  // a campaign it is the only part of this page that is moving.
-  var src = DATA.source_stats || [];
-  if (src.length) {
-    var tots = src.reduce(function (t, r) { return t + r.count; }, 0);
-    out += panel('Where registrations came from',
-      'The ' + tots.toLocaleString('en-IN') + ' people registered for this sitting, by the '
-      + 'utm_source on the link they first arrived through. '
-      + (src.length === 1 && src[0].source === 'direct'
-          ? '<b>Everything reads as direct</b>, which means the links being shared carry no '
-            + 'utm parameters &mdash; tag them and this splits by channel.'
-          : ''),
-      src.map(function (r) {
-        return barRow(r.source, r.count, tots, r.count + ' (' + Math.round(100 * r.count / tots) + '%)');
-      }).join(''));
-  }
-
   if (!tot && (s.registered || 0) > 0) {
     out += panel('No papers yet',
       'Nobody has sat this test yet, so there are no marks to break down. '
