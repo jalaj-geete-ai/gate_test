@@ -286,11 +286,7 @@ var COLS = {
     { k: 'score', t: 'Score', cls: 'score num' },
     { k: 'correct', t: 'Correct', cls: 'num' },
     { k: 'minutes_taken', t: 'Minutes', cls: 'num' },
-    { k: 'submitted_at', t: 'Submitted', fmt: 'time' },
-    { k: 'utm_source', t: 'Source' },
-    { k: 'utm_medium', t: 'Medium' },
-    { k: 'utm_campaign', t: 'Campaign' },
-    { k: 'referrer', t: 'Came from' }
+    { k: 'submitted_at', t: 'Submitted', fmt: 'time' }
   ],
   questions: [
     { k: 'question_code', t: 'Code' },
@@ -514,7 +510,6 @@ function paintStats() {
   ] : [
     ['brand', s.registered, 'Registered for this test'],
     ['good', s.registered_last_24h, 'New in last 24h'],
-    ['', s.sources || 0, 'Distinct sources'],
     ['', s.crm_existing, 'Already in the CRM'],
     ['good', s.crm_new, 'New to the CRM']
   ];
