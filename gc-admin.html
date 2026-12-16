@@ -167,8 +167,8 @@ tbody tr:last-child td{border-bottom:none}
 
 <div id="gate" class="gate">
   <h2>Admin access</h2>
-  <p>Scholarship Test &mdash; Testbook Global. Enter the admin key to view scores and registrations.</p>
-  <input id="key" type="password" placeholder="Admin key" autocomplete="current-password" spellcheck="false">
+  <p>Scholarship Test &mdash; Testbook Global. Enter the password to view scores and registrations.</p>
+  <input id="key" type="password" placeholder="Password" autocomplete="current-password" spellcheck="false">
   <button class="btn btn-p" id="go">Open dashboard</button>
   <div class="err" id="gate-err"></div>
 </div>
@@ -896,7 +896,7 @@ $('go').addEventListener('click', function () {
     $('go').disabled = false;
     if (!r || !r.ok) {
       $('gate-err').textContent = (r && r.code === 'unauthorized')
-        ? 'That key is not valid.' : ((r && r.message) || 'Could not connect.');
+        ? 'That password is not valid.' : ((r && r.message) || 'Could not connect.');
       $('gate-err').classList.add('show');
       return;
     }
