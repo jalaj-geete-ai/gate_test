@@ -53,7 +53,7 @@ sub('</style>', """
 
 sub('<div class="screen active" id="s-landing">',
     """<div id="demo-bar">DEMO — INTERNAL DRY RUN
-  <span>&nbsp;·&nbsp; the live page opens at 6:00 PM on Tue 16 Dec. Nothing here counts.</span></div>
+  <span>&nbsp;·&nbsp; the live page opens at 6:00 PM on Wed 16 Dec. Nothing here counts.</span></div>
 <div id="demo-nokey" style="display:none;background:#B91C1C;color:#fff;padding:10px 14px;
   text-align:center;font-size:13px;font-weight:700">This link is missing its dry-run key.
   <span style="font-weight:400">Open the full link you were given, the part from
