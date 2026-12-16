@@ -89,6 +89,12 @@ tbody tr:last-child td{border-bottom:none}
 .score{font-family:var(--ff-d);font-weight:700;font-size:15px;font-variant-numeric:tabular-nums}
 .pill{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;
   background:var(--border-l);color:var(--text-2)}
+/* certificate */
+.certbtn{font-size:11px;font-weight:700;padding:4px 10px;border-radius:7px;cursor:pointer;
+  border:1px solid var(--brand-dark);background:var(--brand-pale);color:var(--brand-dark);
+  white-space:nowrap;font-family:inherit}
+.certbtn:hover{background:var(--brand-dark);color:#fff}
+.certno{font-size:10px;color:var(--text-3);margin-top:3px;letter-spacing:.02em;white-space:nowrap}
 .pill.gold{background:var(--gold-pale);color:var(--gold-deep)}
 .pill.cyan{background:var(--brand-pale);color:var(--brand-dark)}
 .pill.ok{background:#E7FBEF;color:#0B5C34}
@@ -260,6 +266,7 @@ var COLS = {
     { k: 'rank', t: 'Rank', cls: 'rank' },
     { k: 'name', t: 'Name' },
     { k: 'phone', t: 'Mobile' },
+    { k: 'certificate_no', t: 'Certificate', fmt: 'cert' },
     { k: 'crm_match', t: 'In CRM', fmt: 'crm' },
     { k: 'crm_bd', t: 'Mapped BD' },
     { k: 'crm_lead_status', t: 'CRM lead status', fmt: 'crmstatus' },
@@ -371,12 +378,208 @@ function crmStatusText(v) {
   if (!v) return '';
   return CRM_STATUS[v] || String(v).replace(/_/g, ' ');
 }
+/* ------------------------------------------------------------------ *
+ * Participation certificate.
+ *
+ * Drawn on a canvas rather than built as HTML and printed, because the
+ * sales team sends these over WhatsApp: a PNG is something they can
+ * forward, where a print dialog is something they have to fight. The
+ * whole thing is laid out in a 1600x1130 coordinate space and scaled up
+ * 2x on the way out, so the file is crisp enough to print but the
+ * numbers below still read like the design they came from.
+ *
+ * The certificate deliberately carries no marks, rank or band. It says
+ * the student took part, which is true of everyone it can be issued for.
+ * ------------------------------------------------------------------ */
+var CERT = {
+  W: 1600, H: 1130, DPR: 2,
+  navy: '#12356b', navyDark: '#0d2b5c', gold: '#c9a227',
+  cyan: '#16a6d9', grey: '#5b6b7f', greyLight: '#8b99aa',
+  paper: '#fbfdff', rule: '#d8e2ee',
+  ff: '"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif',
+  title: 'ALL INDIA NURSING SCHOLARSHIP TEST',
+  org: 'Testbook Global'
+};
+
+function certSessionDate() {
+  // The sitting the dashboard is currently showing, not today: a certificate
+  // pulled in March for the December test must still say 16 December.
+  var s = (DATA && DATA.session) || '';
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return { text: '', year: new Date().getFullYear() };
+  var months = ['January','February','March','April','May','June',
+                'July','August','September','October','November','December'];
+  return { text: Number(m[3]) + ' ' + months[Number(m[2]) - 1] + ' ' + m[1], year: m[1] };
+}
+
+function certId(row) {
+  var n = row && row.certificate_no;
+  if (n === null || n === undefined || n === '') return '';
+  return 'TG-NST-' + certSessionDate().year + '-' + String(n);
+}
+
+// Shrink a line until it fits. Long names are common and a name that runs
+// off the gold rule looks worse than one set a little smaller.
+function certFit(ctx, text, max, weight, size, family) {
+  var s = size;
+  for (;;) {
+    ctx.font = weight + ' ' + s + 'px ' + family;
+    if (ctx.measureText(text).width <= max || s <= 18) return s;
+    s -= 1;
+  }
+}
+
+function certText(ctx, text, x, y, weight, size, colour, align, spacing) {
+  ctx.save();
+  ctx.font = weight + ' ' + size + 'px ' + CERT.ff;
+  ctx.fillStyle = colour;
+  ctx.textAlign = align || 'center';
+  ctx.textBaseline = 'alphabetic';
+  if (spacing) { try { ctx.letterSpacing = spacing + 'px'; } catch (e) {} }
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
+function certGlobe(ctx, cx, cy, r) {
+  // The faint globe behind the middle of the page. Decorative only.
+  ctx.save();
+  ctx.globalAlpha = 0.07;
+  ctx.strokeStyle = CERT.cyan;
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  for (var i = 1; i <= 3; i++) {
+    var rx = r * (i / 4);
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx, r, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  for (var j = -2; j <= 2; j++) {
+    var yy = cy + (r * j) / 3;
+    var rr = Math.sqrt(Math.max(0, r * r - (yy - cy) * (yy - cy)));
+    ctx.beginPath(); ctx.ellipse(cx, yy, rr, rr * 0.16, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function certSeal(ctx, cx, cy, r) {
+  ctx.save();
+  ctx.strokeStyle = CERT.gold; ctx.fillStyle = '#fdf7e6';
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 3.5; ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, r - 9, 0, Math.PI * 2);
+  ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = CERT.gold;
+  ctx.beginPath();
+  for (var i = 0; i < 10; i++) {
+    var ang = -Math.PI / 2 + (i * Math.PI) / 5;
+    var rad = i % 2 === 0 ? r - 18 : (r - 18) / 2.4;
+    ctx[i ? 'lineTo' : 'moveTo'](cx + rad * Math.cos(ang), cy + rad * Math.sin(ang));
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function certLogo() {
+  // Same origin as this page, so the canvas is never tainted and toBlob works.
+  return new Promise(function (resolve) {
+    var img = new Image();
+    img.onload = function () { resolve(img); };
+    img.onerror = function () { resolve(null); };   // never block the download
+    img.src = 'testbook_global_logo.png';
+  });
+}
+
+function drawCertificate(row, logo) {
+  var W = CERT.W, H = CERT.H, D = CERT.DPR;
+  var cv = document.createElement('canvas');
+  cv.width = W * D; cv.height = H * D;
+  var ctx = cv.getContext('2d');
+  ctx.scale(D, D);
+
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = CERT.paper; ctx.fillRect(30, 30, W - 60, H - 60);
+
+  ctx.strokeStyle = CERT.navyDark; ctx.lineWidth = 20;
+  ctx.strokeRect(18, 18, W - 36, H - 36);
+  ctx.strokeStyle = CERT.gold; ctx.lineWidth = 2.5;
+  ctx.strokeRect(40, 40, W - 80, H - 80);
+  ctx.strokeStyle = '#cfe0f0'; ctx.lineWidth = 1.5;
+  ctx.strokeRect(52, 52, W - 104, H - 104);
+
+  certGlobe(ctx, W / 2, 620, 190);
+
+  if (logo) {
+    var lw = 490, lh = logo.height * (lw / logo.width);
+    ctx.drawImage(logo, (W - lw) / 2, 62, lw, lh);
+  } else {
+    certText(ctx, 'testbook GLOBAL', W / 2, 165, '800', 56, CERT.navy);
+  }
+
+  certText(ctx, 'CERTIFICATE OF PARTICIPATION', W / 2, 320, '800', 55, CERT.navy, 'center', 1.5);
+  certText(ctx, 'This certificate is proudly presented to', W / 2, 385, '400', 26, CERT.grey);
+
+  // The name, sitting on the gold rule. The "PARTICIPANT NAME" caption the
+  // template carried under the rule is gone: with a real name printed above
+  // it, it labelled nothing.
+  var name = String((row && row.name) || '').trim() || 'Participant';
+  var lineX1 = 265, lineX2 = W - 265;
+  var size = certFit(ctx, name, (lineX2 - lineX1) - 40, '700', 50, CERT.ff);
+  certText(ctx, name, W / 2, 468, '700', size, CERT.navy);
+  ctx.strokeStyle = CERT.gold; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(lineX1, 488); ctx.lineTo(lineX2, 488); ctx.stroke();
+
+  certText(ctx, 'for successfully participating in the', W / 2, 592, '400', 28, CERT.grey);
+  var ts = certFit(ctx, CERT.title, W - 360, '800', 38, CERT.ff);
+  certText(ctx, CERT.title, W / 2, 652, '800', ts, CERT.cyan, 'center', 0.5);
+  certText(ctx, 'organised by ' + CERT.org, W / 2, 709, '700', 28, CERT.navy);
+  certText(ctx, 'Your dedication to learning and professional growth is appreciated.',
+           W / 2, 758, '400', 20, CERT.greyLight);
+
+  ctx.strokeStyle = CERT.rule; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(180, 832); ctx.lineTo(W - 180, 832); ctx.stroke();
+
+  var d = certSessionDate();
+  var fields = [
+    ['TEST DATE', d.text || '—', 218],
+    ['CERTIFICATE ID', certId(row) || '—', 655],
+    ['ISSUED BY', CERT.org, 1148]
+  ];
+  fields.forEach(function (f) {
+    certText(ctx, f[0], f[2], 876, '700', 15, CERT.greyLight, 'left', 1.2);
+    certText(ctx, f[1], f[2], 918, '700', 25, CERT.navy, 'left');
+  });
+
+  certSeal(ctx, W / 2, 1005, 44);
+  certText(ctx, 'TESTBOOK GLOBAL  •  LEARN  •  GROW  •  GO GLOBAL',
+           W / 2, 1080, '700', 17, CERT.navy, 'center', 1.2);
+
+  return cv;
+}
+
+var CERT_LOGO = null;
+function downloadCertificate(row) {
+  var id = certId(row);
+  if (!id) { alert('This paper has no certificate number, so no certificate can be issued for it.'); return; }
+  (CERT_LOGO ? Promise.resolve(CERT_LOGO) : certLogo().then(function (l) { CERT_LOGO = l; return l; }))
+    .then(function (logo) {
+      var cv = drawCertificate(row, logo);
+      var safe = String(row.name || 'participant').replace(/[^A-Za-z0-9]+/g, '-')
+                   .replace(/^-|-$/g, '') || 'participant';
+      cv.toBlob(function (blob) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url; a.download = 'Certificate-' + safe + '-' + id + '.png';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      }, 'image/png');
+    });
+}
+
 function plain(row, c) {
   var v = row[c.k];
   if (c.fmt === 'time') return ist(v);
   if (c.fmt === 'dur') return dur(v);
   if (c.fmt === 'flag') return v ? 'YES' : '';
   if (c.fmt === 'pct') return (v === null || v === undefined) ? '' : v + '%';
+  if (c.fmt === 'cert') return certId(row);
   if (c.fmt === 'crm') return v === 'existing' ? 'Existing' : (v === 'new' ? 'New' : '');
   if (c.fmt === 'crmstatus') return crmStatusText(v);
   if (v === null || v === undefined) return '';
@@ -403,6 +606,12 @@ function cell(row, c) {
               in_progress: ['rev', 'Writing now'], not_started: ['', 'Not started'] };
     var y = s[v] || ['', v || 'Not started'];
     return '<span class="pill ' + y[0] + '">' + esc(y[1]) + '</span>';
+  }
+  if (c.fmt === 'cert') {
+    var cid = certId(row);
+    if (!cid) return '<span style="color:var(--text-3)">\u2014</span>';
+    return '<button class="certbtn" data-cert="' + esc(cid) + '">Download</button>'
+         + '<div class="certno">' + esc(cid) + '</div>';
   }
   if (c.fmt === 'crm') {
     if (v === 'existing') return '<span class="pill cyan">Existing</span>';
@@ -935,6 +1144,16 @@ $('sheet-go').addEventListener('click', loadSheet);
 $('sheet-q').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadSheet(); });
 $('sheet-print').addEventListener('click', function () { window.print(); });
 $('table').addEventListener('click', function (e) {
+  // Checked before the row handler below, which would otherwise open the
+  // answersheet behind the download the operator actually asked for.
+  var btn = e.target.closest && e.target.closest('.certbtn');
+  if (btn) {
+    e.stopPropagation();
+    var cid = btn.getAttribute('data-cert');
+    var hit = (DATA.leaderboard || []).filter(function (r) { return certId(r) === cid; })[0];
+    if (hit) downloadCertificate(hit);
+    return;
+  }
   var tr = e.target.closest && e.target.closest('tbody tr');
   if (!tr) return;
   var ph = rowPhone(tr);

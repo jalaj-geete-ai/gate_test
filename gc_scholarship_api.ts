@@ -232,7 +232,7 @@ async function admin(body: Record<string, unknown>) {
   const [att, allAtt, results, ties, leads,
          qstats, sstats, dstats, buckets, activity, integrity] = await Promise.all([
     db.from("scholarship_attempts")
-      .select("status,submit_reason,score,is_demo,correct_count,wrong_count,unanswered_count,duration_seconds")
+      .select("id,certificate_no,status,submit_reason,score,is_demo,correct_count,wrong_count,unanswered_count,duration_seconds")
       .eq("test_session", session),
     db.from("scholarship_signups").select("test_session"),
     db.from("scholarship_results_all").select("*")
@@ -325,6 +325,16 @@ async function admin(body: Record<string, unknown>) {
   const crmExisting = crmLinked
     ? regRows.filter((r) => r.crm_match === "existing").length : null;
 
+  // The certificate number for each paper, keyed by attempt. It is stored on
+  // the attempt and assigned once, so a certificate downloaded today and the
+  // same one downloaded in March carry the same id. The reporting view does
+  // not expose it, but it does expose attempt_id, which is enough to attach
+  // it here without changing the view.
+  const certByAttempt: Record<string, number> = {};
+  for (const a of att.data ?? []) {
+    if (a.id && a.certificate_no != null) certByAttempt[String(a.id)] = a.certificate_no as number;
+  }
+
   const sorted = [...scores].sort((a, b) => a - b);
   const pct = (p: number) =>
     sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : null;
@@ -372,7 +382,9 @@ async function admin(body: Record<string, unknown>) {
     },
     crm_linked: crmLinked,
     crm_error: crmError,
-    leaderboard: withCrm(results.data ?? []),
+    leaderboard: withCrm(results.data ?? []).map((r) => ({
+      ...r, certificate_no: certByAttempt[String(r.attempt_id)] ?? null,
+    })),
     tie_groups: ties.data ?? [],
     registrations: regRows, source_stats: srcRows,
     question_stats: qstats.data ?? [],
