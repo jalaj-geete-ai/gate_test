@@ -924,6 +924,20 @@ function revFrom() {
   return isNaN(d) ? '' : d.toLocaleDateString('en-IN',
     { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
 }
+// The last day still inside the window. The API's end bound is exclusive and
+// sits at IST midnight opening the day after, so a day is taken off to show
+// the last date that actually counts.
+function revTo() {
+  if (!DATA.revenue_cutoff_end) return '';
+  var d = new Date(new Date(DATA.revenue_cutoff_end).getTime() - 86400000);
+  return isNaN(d) ? '' : d.toLocaleDateString('en-IN',
+    { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
+}
+// "1 Dec – 12 Dec" when both ends are known, else just the from-date.
+function revWindow() {
+  var f = revFrom(), t = revTo();
+  return (f && t) ? (f + ' – ' + t) : f;
+}
 
 function paintStats() {
   var s = DATA.summary || {};
@@ -932,7 +946,7 @@ function paintStats() {
   // and the revenue card carries the collected figure underneath -- booked is
   // what was signed up for, collected is what has actually come in, and the
   // two are never added together.
-  var admCard = ['good', s.admissions, 'Admissions since ' + revFrom()];
+  var admCard = ['good', s.admissions, 'Admissions ' + revWindow()];
   var revCard = ['good money', money(s.revenue_booked), 'Revenue booked',
     s.revenue_collected === null || s.revenue_collected === undefined
       ? '' : moneyFull(s.revenue_collected) + ' collected so far'];
