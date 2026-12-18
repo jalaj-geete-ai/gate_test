@@ -72,6 +72,31 @@ input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--br
 .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
 .toolbar .grow{flex:1;min-width:190px}
 .count{font-size:13px;color:var(--text-3);white-space:nowrap}
+.filterbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.filterbar .flabel{font-size:12px;color:var(--text-3);font-weight:600;white-space:nowrap}
+.fdrop{position:relative}
+.fdrop-btn{font-family:inherit;font-size:13px;font-weight:600;color:var(--text-2);
+  background:var(--surface);border:1.5px solid var(--border);border-radius:9px;
+  padding:8px 11px;cursor:pointer;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.fdrop-btn:hover{border-color:var(--brand)}
+.fdrop-btn.active{border-color:var(--brand);color:var(--brand-dark);background:var(--brand-pale)}
+.fdrop-btn .cnt{background:var(--brand-deep);color:#fff;border-radius:999px;font-size:11px;
+  line-height:1;padding:3px 7px;font-weight:700}
+.fdrop-btn .car{font-size:9px;opacity:.55}
+.fdrop-panel{display:none;position:absolute;z-index:40;top:calc(100% + 5px);left:0;
+  min-width:220px;max-height:340px;overflow:auto;background:var(--surface);
+  border:1px solid var(--border);border-radius:11px;box-shadow:0 10px 30px rgba(11,126,150,.18);padding:6px}
+.fdrop.open .fdrop-panel{display:block}
+.fdrop-opt{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:7px;
+  cursor:pointer;font-size:13px;color:var(--text)}
+.fdrop-opt:hover{background:var(--brand-pale)}
+.fdrop-opt input{cursor:pointer;width:15px;height:15px;accent-color:var(--brand-deep);margin:0}
+.fdrop-opt .n{color:var(--text-3);font-size:11.5px;margin-left:auto;font-weight:600}
+.fdrop-empty{padding:9px;font-size:12px;color:var(--text-3)}
+.btn-clear{background:transparent;color:var(--text-3);border:1.5px solid var(--border)}
+.btn-clear:hover{border-color:var(--danger);color:var(--danger)}
+.btn-clear:disabled{opacity:.45;cursor:not-allowed}
+.btn-clear:disabled:hover{border-color:var(--border);color:var(--text-3)}
 
 /* table */
 .tablewrap{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);
@@ -212,6 +237,21 @@ tbody tr:last-child td{border-bottom:none}
 
     <div class="toolbar">
       <div class="grow"><input id="q" type="search" placeholder="Search name or number…"></div>
+      <div class="filterbar" id="filterbar">
+        <div class="fdrop" id="fd-crm_bd">
+          <button type="button" class="fdrop-btn"><span class="t">Mapped BD</span><span class="car">▼</span></button>
+          <div class="fdrop-panel"></div>
+        </div>
+        <div class="fdrop" id="fd-crm_lead_status">
+          <button type="button" class="fdrop-btn"><span class="t">CRM lead status</span><span class="car">▼</span></button>
+          <div class="fdrop-panel"></div>
+        </div>
+        <div class="fdrop" id="fd-crm_match">
+          <button type="button" class="fdrop-btn"><span class="t">In CRM</span><span class="car">▼</span></button>
+          <div class="fdrop-panel"></div>
+        </div>
+        <button type="button" class="btn btn-clear" id="clear-filters" disabled>Clear filters</button>
+      </div>
       <span class="count" id="count"></span>
       <button class="btn btn-dl" id="dl-csv">Download CSV</button>
       <button class="btn btn-g" id="dl-xls">Download for Excel</button>
@@ -250,6 +290,20 @@ var DATA = null, VIEW = 'leaderboard', SORT = { col: null, dir: 1 };
 // without this October's 623 papers would be unreachable from here.
 var SESSION = null;
 var TABLE_VIEWS = ['leaderboard','registrations','admissions','questions','integrity'];
+// The tabs that carry a person per row and the CRM columns (crm_bd,
+// crm_lead_status, crm_match). The three filters apply only to these;
+// Question analysis, Marks breakdown and Answersheets have no person to
+// filter on, so the filter bar is hidden there.
+var PEOPLE_VIEWS = ['leaderboard','registrations','integrity','admissions'];
+// The three multi-select filters. Each holds the set of ticked values as an
+// object (value -> true). Empty = no filtering on that field. Kept in one
+// place so a tab switch carries the same selection across every people tab.
+var FILTER_FIELDS = [
+  { key: 'crm_bd', id: 'fd-crm_bd' },
+  { key: 'crm_lead_status', id: 'fd-crm_lead_status' },
+  { key: 'crm_match', id: 'fd-crm_match' }
+];
+var FILTERS = { crm_bd: {}, crm_lead_status: {}, crm_match: {} };
 
 function adminKey() { try { return sessionStorage.getItem(SK) || ''; } catch (e) { return ''; } }
 
@@ -396,6 +450,110 @@ var CRM_STATUS = {
 function crmStatusText(v) {
   if (!v) return '';
   return CRM_STATUS[v] || String(v).replace(/_/g, ' ');
+}
+/* ------------------------------------------------------------------ *
+ * Multi-select filters (Mapped BD / CRM lead status / In CRM).       *
+ * ------------------------------------------------------------------ */
+// Last ten digits, so a phone matches whatever format each feed uses.
+function p10(p) { return String(p == null ? '' : p).replace(/[^0-9]/g, '').slice(-10); }
+// The admissions feed carries the admission's own BD but not the CRM lead
+// columns (crm_bd / crm_lead_status / crm_match) the other tabs show. Every
+// admitted student is a registrant, so those columns are already on the
+// registrations / leaderboard / integrity rows: copy them across by phone so
+// the three filters behave identically on the Admission-done tab.
+function enrichAdmissions() {
+  if (!DATA || !DATA.admissions) return;
+  var map = {};
+  [].concat(DATA.registrations || [], DATA.leaderboard || [], DATA.integrity || [])
+    .forEach(function (r) {
+      if (!r.phone) return;
+      var k = p10(r.phone); if (map[k]) return;
+      if (r.crm_match || r.crm_bd || r.crm_lead_status) {
+        map[k] = { crm_match: r.crm_match || '', crm_bd: r.crm_bd || '', crm_lead_status: r.crm_lead_status || '' };
+      }
+    });
+  DATA.admissions.forEach(function (a) {
+    if (a.crm_match) return;               // already enriched (future API versions)
+    var hit = a.phone ? map[p10(a.phone)] : null;
+    a.crm_match = hit ? hit.crm_match : '';
+    a.crm_bd = hit ? hit.crm_bd : '';
+    a.crm_lead_status = hit ? hit.crm_lead_status : '';
+  });
+}
+// Every people row across the four tabs, used to build the option lists so
+// they stay the same whichever tab is open.
+function peopleRows() {
+  if (!DATA) return [];
+  return [].concat(
+    DATA.leaderboard || [], DATA.registrations || [],
+    DATA.integrity || [], DATA.admissions || []);
+}
+// How a raw field value reads in the dropdown and on the button.
+function filterValueLabel(field, v) {
+  if (field === 'crm_lead_status') return crmStatusText(v) || v;
+  if (field === 'crm_match') return v === 'existing' ? 'In CRM' : (v === 'new' ? 'Not in CRM' : v);
+  return v;
+}
+// Distinct non-empty values for a field, with how many rows in the current
+// view carry each. Sorted: In-CRM keeps a fixed order, the rest alphabetical.
+function filterOptions(field) {
+  var union = {}, here = {};
+  peopleRows().forEach(function (r) {
+    var v = r[field]; if (v === null || v === undefined || v === '') return;
+    union[v] = true;
+  });
+  rows().forEach(function (r) {
+    var v = r[field]; if (v === null || v === undefined || v === '') return;
+    here[v] = (here[v] || 0) + 1;
+  });
+  var vals = Object.keys(union);
+  if (field === 'crm_match') {
+    var order = { existing: 0, new: 1 };
+    vals.sort(function (a, b) { return (order[a] == null ? 9 : order[a]) - (order[b] == null ? 9 : order[b]); });
+  } else {
+    vals.sort(function (a, b) {
+      return filterValueLabel(field, a).toLowerCase()
+        .localeCompare(filterValueLabel(field, b).toLowerCase());
+    });
+  }
+  return vals.map(function (v) { return { v: v, label: filterValueLabel(field, v), n: here[v] || 0 }; });
+}
+function anyFilterActive() {
+  return FILTER_FIELDS.some(function (f) { return Object.keys(FILTERS[f.key]).length > 0; });
+}
+// Paint one dropdown: its checkboxes, and the button's active state + count.
+function renderFilter(field, id) {
+  var wrap = $(id); if (!wrap) return;
+  var opts = filterOptions(field);
+  var sel = FILTERS[field];
+  var panel = wrap.querySelector('.fdrop-panel');
+  if (!opts.length) {
+    panel.innerHTML = '<div class="fdrop-empty">No values on this sitting.</div>';
+  } else {
+    panel.innerHTML = opts.map(function (o) {
+      var on = sel[o.v] ? ' checked' : '';
+      return '<label class="fdrop-opt"><input type="checkbox" data-v="' + esc(o.v) + '"' + on + '>'
+        + '<span>' + esc(o.label) + '</span><span class="n">' + o.n + '</span></label>';
+    }).join('');
+  }
+  var count = Object.keys(sel).length;
+  var btn = wrap.querySelector('.fdrop-btn');
+  btn.classList.toggle('active', count > 0);
+  var old = btn.querySelector('.cnt'); if (old) old.remove();
+  if (count > 0) {
+    var b = document.createElement('span'); b.className = 'cnt'; b.textContent = count;
+    btn.insertBefore(b, btn.querySelector('.car'));
+  }
+}
+function renderFilters() {
+  FILTER_FIELDS.forEach(function (f) { renderFilter(f.key, f.id); });
+  var clr = $('clear-filters'); if (clr) clr.disabled = !anyFilterActive();
+}
+function clearFilters() {
+  FILTER_FIELDS.forEach(function (f) { FILTERS[f.key] = {}; });
+  $('q').value = '';
+  renderFilters();
+  draw();
 }
 /* ------------------------------------------------------------------ *
  * Participation certificate.
@@ -682,6 +840,16 @@ function visible() {
     list = list.filter(function (r) {
       return String(r.name || '').toLowerCase().indexOf(q) > -1
           || String(r.phone || '').indexOf(q) > -1;
+    });
+  }
+  // CRM multi-select filters, on the people tabs only. A field with nothing
+  // ticked is left alone; a ticked field keeps only rows whose value is among
+  // the ticks (OR within a field, AND across fields).
+  if (PEOPLE_VIEWS.indexOf(VIEW) > -1) {
+    FILTER_FIELDS.forEach(function (f) {
+      var sel = FILTERS[f.key];
+      if (!Object.keys(sel).length) return;
+      list = list.filter(function (r) { return sel[r[f.key]]; });
     });
   }
   if (SORT.col) {
@@ -1159,6 +1327,9 @@ function applyView() {
   document.querySelector('.toolbar').style.display = isTable ? '' : 'none';
   $('insights').style.display = (VIEW === 'insights') ? '' : 'none';
   $('sheet').style.display = (VIEW === 'sheet') ? '' : 'none';
+  var people = PEOPLE_VIEWS.indexOf(VIEW) > -1;
+  $('filterbar').style.display = people ? '' : 'none';
+  if (people) renderFilters();
   if (isTable) {
     $('q').style.visibility = 'visible';
     draw();
@@ -1178,7 +1349,7 @@ function refresh() {
       alert((r && r.message) || 'Could not load. Try again.');
       return;
     }
-    DATA = r; paintStats(); applyView();
+    DATA = r; enrichAdmissions(); paintStats(); applyView();
   }).catch(function () {
     $('refresh').disabled = false;
     alert('Network problem. Check your connection and press Refresh.');
@@ -1213,7 +1384,7 @@ $('go').addEventListener('click', function () {
       return;
     }
     try { sessionStorage.setItem(SK, k); } catch (e) {}
-    DATA = r; open_(); paintStats(); applyView();
+    DATA = r; open_(); enrichAdmissions(); paintStats(); applyView();
   }).catch(function () {
     $('go').disabled = false;
     $('gate-err').textContent = 'Could not reach the server.';
@@ -1226,6 +1397,32 @@ $('logout').addEventListener('click', lock);
 $('q').addEventListener('input', draw);
 $('dl-csv').addEventListener('click', downloadCSV);
 $('dl-xls').addEventListener('click', downloadXLS);
+
+// Filter dropdowns: the button opens/closes its panel (and closes the
+// others); ticking a box updates the filter set and redraws live.
+FILTER_FIELDS.forEach(function (f) {
+  var wrap = $(f.id);
+  wrap.querySelector('.fdrop-btn').addEventListener('click', function (e) {
+    e.stopPropagation();
+    var isOpen = wrap.classList.contains('open');
+    document.querySelectorAll('.fdrop.open').forEach(function (x) { x.classList.remove('open'); });
+    if (!isOpen) wrap.classList.add('open');
+  });
+  wrap.querySelector('.fdrop-panel').addEventListener('change', function (e) {
+    var cb = e.target; if (!cb || cb.type !== 'checkbox') return;
+    var v = cb.getAttribute('data-v');
+    if (cb.checked) FILTERS[f.key][v] = true; else delete FILTERS[f.key][v];
+    renderFilters();
+    draw();
+  });
+});
+$('clear-filters').addEventListener('click', clearFilters);
+// A click anywhere else closes any open dropdown.
+document.addEventListener('click', function (e) {
+  if (!e.target.closest('.fdrop')) {
+    document.querySelectorAll('.fdrop.open').forEach(function (x) { x.classList.remove('open'); });
+  }
+});
 Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (t) {
   t.addEventListener('click', function () {
     document.querySelectorAll('.tab').forEach(function (x) { x.classList.remove('on'); });
