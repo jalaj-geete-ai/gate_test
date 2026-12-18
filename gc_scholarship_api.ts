@@ -207,11 +207,13 @@ async function crmLookup(phones: string[]): Promise<Record<string, CrmHit>> {
 // --- admissions and revenue -----------------------------------------------
 // What the scholarship test actually earned. An admission counts towards a
 // sitting when the student registered for THAT sitting and their admission was
-// marked from the day before it onwards -- the paper is the thing being
-// credited, so an admission closed weeks earlier belongs to whatever brought
-// the student in then, not to this test.
+// marked inside the sitting's window -- from the day before it through the
+// tenth day after it. The paper is the thing being credited, so an admission
+// closed before the test belongs to whatever brought the student in then, and
+// one closed more than ten days after it has drifted too far from the sitting
+// to be put down to it.
 //
-// The cutoff is derived from the sitting rather than written down, so each
+// The window is derived from the sitting rather than written down, so each
 // sitting carries its own and October's figures do not quietly absorb
 // December's. Midnight is IST midnight: the sales floor works in IST, and a
 // UTC midnight would hand five and a half hours of one day's admissions to
@@ -222,6 +224,18 @@ function revenueCutoff(session: string): string {
   return new Date(day - 86_400_000).toISOString();
 }
 
+// The far end of the window. An admission counts only while it is still
+// plausibly the test that brought the student in: from the day before the
+// sitting (above) through the tenth day after it. The bound is exclusive and
+// sits at IST midnight opening the eleventh day, so the whole of day ten is
+// included and nothing past it is. A sitting far enough in the past therefore
+// has a closed window and stops absorbing later admissions.
+function revenueCutoffEnd(session: string): string {
+  const day = Date.parse(session + "T00:00:00+05:30");
+  if (!Number.isFinite(day)) return "2999-01-01T00:00:00.000Z";
+  return new Date(day + 11 * 86_400_000).toISOString();
+}
+
 type CrmAdmission = {
   name: string; admitted_at: string;
   program_fee: number; collected_amount: number;
@@ -229,7 +243,7 @@ type CrmAdmission = {
 };
 
 async function crmAdmissions(
-  phones: string[], since: string,
+  phones: string[], since: string, until: string,
 ): Promise<Record<string, CrmAdmission>> {
   const out: Record<string, CrmAdmission> = {};
   if (!crmConfigured() || phones.length === 0) return out;
@@ -242,7 +256,8 @@ async function crmAdmissions(
     const { data, error } = await crm.from("admissions")
       .select("candidate_name,candidate_phone,admitted_at,program_fee,collected_amount,payment_status,bd_name")
       .in("candidate_phone", variants)
-      .gte("admitted_at", since);
+      .gte("admitted_at", since)
+      .lt("admitted_at", until);
     if (error) throw new Error("crm admissions: " + error.message);
     for (const r of data ?? []) {
       // A rejected payment is a payment the finance team looked at and threw
@@ -393,6 +408,7 @@ async function admin(body: Record<string, unknown>) {
   // blanks the two revenue cards and leaves the CRM columns working, rather
   // than taking both down together.
   const cutoff = revenueCutoff(session);
+  const cutoffEnd = revenueCutoffEnd(session);
   let admissions: Record<string, CrmAdmission> = {};
   let revenueLinked = crmLinked;
   let revenueError: string | null = crmLinked ? null : crmError;
@@ -401,6 +417,7 @@ async function admin(body: Record<string, unknown>) {
       admissions = await crmAdmissions(
         (leads.data ?? []).map((r) => last10(String(r.phone ?? ""))).filter(Boolean),
         cutoff,
+        cutoffEnd,
       );
     } catch (e) {
       revenueLinked = false;
@@ -528,6 +545,7 @@ async function admin(body: Record<string, unknown>) {
     revenue_linked: revenueLinked,
     revenue_error: revenueError,
     revenue_cutoff: cutoff,
+    revenue_cutoff_end: cutoffEnd,
     admissions: admissionRows,
     leaderboard: withCrm(results.data ?? []).map((r) => ({
       ...r, certificate_no: certByAttempt[String(r.attempt_id)] ?? null,
