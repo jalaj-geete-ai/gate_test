@@ -204,6 +204,71 @@ async function crmLookup(phones: string[]): Promise<Record<string, CrmHit>> {
   return out;
 }
 
+// --- admissions and revenue -----------------------------------------------
+// What the scholarship test actually earned. An admission counts towards a
+// sitting when the student registered for THAT sitting and their admission was
+// marked from the day before it onwards -- the paper is the thing being
+// credited, so an admission closed weeks earlier belongs to whatever brought
+// the student in then, not to this test.
+//
+// The cutoff is derived from the sitting rather than written down, so each
+// sitting carries its own and October's figures do not quietly absorb
+// December's. Midnight is IST midnight: the sales floor works in IST, and a
+// UTC midnight would hand five and a half hours of one day's admissions to
+// the day before.
+function revenueCutoff(session: string): string {
+  const day = Date.parse(session + "T00:00:00+05:30");
+  if (!Number.isFinite(day)) return "1970-01-01T00:00:00.000Z";
+  return new Date(day - 86_400_000).toISOString();
+}
+
+type CrmAdmission = {
+  name: string; admitted_at: string;
+  program_fee: number; collected_amount: number;
+  payment_status: string; bd: string | null;
+};
+
+async function crmAdmissions(
+  phones: string[], since: string,
+): Promise<Record<string, CrmAdmission>> {
+  const out: Record<string, CrmAdmission> = {};
+  if (!crmConfigured() || phones.length === 0) return out;
+  const crm = createClient(CRM_URL, CRM_KEY, { auth: { persistSession: false } });
+
+  const CHUNK = 120;
+  for (let i = 0; i < phones.length; i += CHUNK) {
+    const slice = phones.slice(i, i + CHUNK);
+    const variants = slice.flatMap((p) => [p, "91" + p, "+91" + p]);
+    const { data, error } = await crm.from("admissions")
+      .select("candidate_name,candidate_phone,admitted_at,program_fee,collected_amount,payment_status,bd_name")
+      .in("candidate_phone", variants)
+      .gte("admitted_at", since);
+    if (error) throw new Error("crm admissions: " + error.message);
+    for (const r of data ?? []) {
+      // A rejected payment is a payment the finance team looked at and threw
+      // out, so it is not revenue and the admission behind it is not one
+      // either. "pending" is the ordinary state of a fresh admission -- it
+      // means nobody has verified the screenshot yet, not that anything is
+      // wrong -- so it counts.
+      if (String(r.payment_status ?? "") === "rejected") continue;
+      const k = last10(String(r.candidate_phone));
+      const prev = out[k];
+      // One student can appear twice if an admission was redone. Keep the
+      // latest, so the pair is counted once rather than twice.
+      if (prev && prev.admitted_at >= String(r.admitted_at)) continue;
+      out[k] = {
+        name: String(r.candidate_name ?? "").trim(),
+        admitted_at: String(r.admitted_at),
+        program_fee: Number(r.program_fee) || 0,
+        collected_amount: Number(r.collected_amount) || 0,
+        payment_status: String(r.payment_status ?? ""),
+        bd: (r.bd_name as string) ?? null,
+      };
+    }
+  }
+  return out;
+}
+
 async function isAdmin(body: Record<string, unknown>): Promise<boolean> {
   const c = await config();
   const k = clean(body.admin_key, 80);
@@ -309,6 +374,42 @@ async function admin(body: Record<string, unknown>) {
       crmError = String((e as Error).message || e).slice(0, 200);
     }
   }
+  // Admissions, and what they were worth, among the people who registered for
+  // THIS sitting. The lookup is keyed on the registration list rather than on
+  // everyone the dashboard mentions, because "registered for the exam" is the
+  // condition being credited.
+  //
+  // It is wrapped separately from the lead lookup above so that a failure here
+  // blanks the two revenue cards and leaves the CRM columns working, rather
+  // than taking both down together.
+  const cutoff = revenueCutoff(session);
+  let admissions: Record<string, CrmAdmission> = {};
+  let revenueLinked = crmLinked;
+  let revenueError: string | null = crmLinked ? null : crmError;
+  if (crmLinked) {
+    try {
+      admissions = await crmAdmissions(
+        (leads.data ?? []).map((r) => last10(String(r.phone ?? ""))).filter(Boolean),
+        cutoff,
+      );
+    } catch (e) {
+      revenueLinked = false;
+      revenueError = String((e as Error).message || e).slice(0, 200);
+    }
+  }
+  const admissionRows = Object.entries(admissions).map(([phone, a]) => ({
+    phone, name: a.name, admitted_at: a.admitted_at,
+    program_fee: a.program_fee, collected_amount: a.collected_amount,
+    payment_status: a.payment_status, bd: a.bd,
+  })).sort((x, y) => (x.admitted_at < y.admitted_at ? 1 : -1));
+  // Booked is what the student signed up for; collected is what has actually
+  // landed. They are reported separately and never added together: the
+  // collected figure runs from a ten per cent token to the whole fee
+  // depending on how the student is paying, so one number cannot stand for
+  // both without overstating something.
+  const revenueBooked = admissionRows.reduce((t, a) => t + a.program_fee, 0);
+  const revenueCollected = admissionRows.reduce((t, a) => t + a.collected_amount, 0);
+
   // An empty string rather than "new" when the CRM could not be reached: the
   // dashboard must never call somebody a new lead on the strength of a lookup
   // that did not happen.
@@ -359,6 +460,9 @@ async function admin(body: Record<string, unknown>) {
       top_source: topSource,
       crm_existing: crmExisting,
       crm_new: crmExisting === null ? null : realLeads.length - crmExisting,
+      admissions: revenueLinked ? admissionRows.length : null,
+      revenue_booked: revenueLinked ? revenueBooked : null,
+      revenue_collected: revenueLinked ? revenueCollected : null,
       submitted_manually: by("manual"),
       auto_timer: by("timer"),
       auto_navigation: by("navigation"),
@@ -382,6 +486,10 @@ async function admin(body: Record<string, unknown>) {
     },
     crm_linked: crmLinked,
     crm_error: crmError,
+    revenue_linked: revenueLinked,
+    revenue_error: revenueError,
+    revenue_cutoff: cutoff,
+    admissions: admissionRows,
     leaderboard: withCrm(results.data ?? []).map((r) => ({
       ...r, certificate_no: certByAttempt[String(r.attempt_id)] ?? null,
     })),
