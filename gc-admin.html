@@ -207,7 +207,7 @@ tbody tr:last-child td{border-bottom:none}
       <button class="tab" data-v="sheet">Answersheets</button>
       <button class="tab" data-v="registrations">All registrations</button>
       <button class="tab" data-v="integrity">Integrity</button>
-      <button class="tab" data-v="ties">Tie groups</button>
+      <button class="tab" data-v="admissions">Admission done</button>
     </div>
 
     <div class="toolbar">
@@ -249,7 +249,7 @@ var DATA = null, VIEW = 'leaderboard', SORT = { col: null, dir: 1 };
 // Which sitting is on screen. test_session has already moved to December, so
 // without this October's 623 papers would be unreachable from here.
 var SESSION = null;
-var TABLE_VIEWS = ['leaderboard','registrations','ties','questions','integrity'];
+var TABLE_VIEWS = ['leaderboard','registrations','admissions','questions','integrity'];
 
 function adminKey() { try { return sessionStorage.getItem(SK) || ''; } catch (e) { return ''; } }
 
@@ -326,13 +326,29 @@ var COLS = {
     { k: 'submit_reason', t: 'Finished by', fmt: 'reason' },
     { k: 'start_ip', t: 'IP' }
   ],
-  ties: [
+  // Students who registered for this sitting and whose admission was marked
+  // in the CRM from the cut-off onwards. Their paper sits beside the money,
+  // because the two questions asked about a name on this list are "what did
+  // they score" and "what did they pay".
+  admissions: [
+    { k: 'name', t: 'Name' },
+    { k: 'phone', t: 'Mobile' },
+    { k: 'program_fee', t: 'Booked', cls: 'score num', fmt: 'money' },
+    { k: 'collected_amount', t: 'Collected', cls: 'num', fmt: 'money' },
+    { k: 'payment_status', t: 'Payment', fmt: 'paystatus' },
+    { k: 'bd', t: 'BD' },
+    { k: 'admitted_at', t: 'Admission marked', fmt: 'time' },
     { k: 'rank', t: 'Rank', cls: 'rank' },
     { k: 'score', t: 'Score', cls: 'score num' },
-    { k: 'students_on_this_score', t: 'Students tied', cls: 'num' },
-    { k: 'position_from', t: 'From', cls: 'num' },
-    { k: 'position_to', t: 'To', cls: 'num' },
-    { k: 'action', t: 'Action needed', fmt: 'action' }
+    { k: 'correct', t: 'Correct', cls: 'num' },
+    { k: 'wrong', t: 'Wrong', cls: 'num' },
+    { k: 'unanswered', t: 'Skipped', cls: 'num' },
+    { k: 'minutes_taken', t: 'Minutes', cls: 'num' },
+    { k: 'scholarship', t: 'Band', fmt: 'band' },
+    { k: 'certificate_no', t: 'Certificate', fmt: 'cert' },
+    { k: 'submitted_at', t: 'Paper submitted', fmt: 'time' },
+    { k: 'registered_at', t: 'Registered', fmt: 'time' },
+    { k: 'crm_name', t: 'Name in CRM' }
   ]
 };
 function rows() {
@@ -341,7 +357,8 @@ function rows() {
   if (VIEW === 'registrations') return DATA.registrations || [];
   if (VIEW === 'questions') return DATA.question_stats || [];
   if (VIEW === 'integrity') return DATA.integrity || [];
-  return DATA.tie_groups || [];
+  if (VIEW === 'admissions') return DATA.admissions || [];
+  return [];
 }
 
 /* ---- formatting -------------------------------------------------------- */
@@ -584,6 +601,9 @@ function plain(row, c) {
   if (c.fmt === 'cert') return certId(row);
   if (c.fmt === 'crm') return v === 'existing' ? 'Existing' : (v === 'new' ? 'New' : '');
   if (c.fmt === 'crmstatus') return crmStatusText(v);
+  // Exports carry the plain number, not the grouped display string: a
+  // spreadsheet has to be able to add these up.
+  if (c.fmt === 'money') return (v === null || v === undefined) ? '' : String(v);
   if (v === null || v === undefined) return '';
   return String(v);
 }
@@ -638,9 +658,17 @@ function cell(row, c) {
     var k = n < 25 ? 'bad' : (n < 50 ? 'warn' : 'ok');
     return '<span class="pill ' + k + '">' + esc(n) + '%</span>';
   }
-  if (c.fmt === 'action') {
-    if (!v) return '';
-    return '<span class="pill ' + (/draw/i.test(v) ? 'gold' : '') + '">' + esc(v) + '</span>';
+  if (c.fmt === 'money') {
+    if (v === null || v === undefined) return '<span style="color:var(--text-3)">&mdash;</span>';
+    return esc(moneyFull(v));
+  }
+  if (c.fmt === 'paystatus') {
+    // "pending" is the ordinary state of a fresh admission -- nobody has
+    // checked the screenshot yet -- so it is not coloured as a problem.
+    var ps = { approved: ['ok', 'Approved'], pending: ['rev', 'Pending check'] };
+    var z = ps[v] || ['', v || ''];
+    if (!z[1]) return '';
+    return '<span class="pill ' + z[0] + '">' + esc(z[1]) + '</span>';
   }
   if (v === null || v === undefined) return '<span style="color:var(--text-3)">&mdash;</span>';
   return esc(v);
@@ -1132,7 +1160,7 @@ function applyView() {
   $('insights').style.display = (VIEW === 'insights') ? '' : 'none';
   $('sheet').style.display = (VIEW === 'sheet') ? '' : 'none';
   if (isTable) {
-    $('q').style.visibility = (VIEW === 'ties') ? 'hidden' : 'visible';
+    $('q').style.visibility = 'visible';
     draw();
   } else if (VIEW === 'insights' && DATA) {
     renderInsights();
@@ -1225,7 +1253,11 @@ $('table').addEventListener('click', function (e) {
   if (btn) {
     e.stopPropagation();
     var cid = btn.getAttribute('data-cert');
-    var hit = (DATA.leaderboard || []).filter(function (r) { return certId(r) === cid; })[0];
+    // The button now appears on the admissions tab as well, so both lists are
+    // searched: a student reached from there must download the same
+    // certificate as the one reached from the leaderboard.
+    var pool = (DATA.leaderboard || []).concat(DATA.admissions || []);
+    var hit = pool.filter(function (r) { return certId(r) === cid; })[0];
     if (hit) downloadCertificate(hit);
     return;
   }

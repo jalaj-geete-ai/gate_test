@@ -374,6 +374,16 @@ async function admin(body: Record<string, unknown>) {
       crmError = String((e as Error).message || e).slice(0, 200);
     }
   }
+  // The certificate number for each paper, keyed by attempt. It is stored on
+  // the attempt and assigned once, so a certificate downloaded today and the
+  // same one downloaded in March carry the same id. The reporting view does
+  // not expose it, but it does expose attempt_id, which is enough to attach
+  // it here without changing the view.
+  const certByAttempt: Record<string, number> = {};
+  for (const a of att.data ?? []) {
+    if (a.id && a.certificate_no != null) certByAttempt[String(a.id)] = a.certificate_no as number;
+  }
+
   // Admissions, and what they were worth, among the people who registered for
   // THIS sitting. The lookup is keyed on the registration list rather than on
   // everyone the dashboard mentions, because "registered for the exam" is the
@@ -397,11 +407,50 @@ async function admin(body: Record<string, unknown>) {
       revenueError = String((e as Error).message || e).slice(0, 200);
     }
   }
-  const admissionRows = Object.entries(admissions).map(([phone, a]) => ({
-    phone, name: a.name, admitted_at: a.admitted_at,
-    program_fee: a.program_fee, collected_amount: a.collected_amount,
-    payment_status: a.payment_status, bd: a.bd,
-  })).sort((x, y) => (x.admitted_at < y.admitted_at ? 1 : -1));
+  // Each admission carries the student's own paper alongside it: the name they
+  // registered under, their rank and marks, their certificate number. The
+  // sales team works this list, and "what did they score" is the first thing
+  // asked about a student who is about to be called.
+  //
+  // A registrant who never sat the paper can still have an admission, and
+  // their marks fields stay null rather than zero. Zero is a score somebody
+  // earned by getting everything wrong; null is the absence of a paper, and
+  // the two must not look alike on a list used to talk to students.
+  const paperByPhone: Record<string, Record<string, unknown>> = {};
+  for (const r of results.data ?? []) {
+    if (r.phone) paperByPhone[last10(String(r.phone))] = r;
+  }
+  const regByPhone: Record<string, Record<string, unknown>> = {};
+  for (const r of leads.data ?? []) {
+    if (r.phone) regByPhone[last10(String(r.phone))] = r;
+  }
+  const admissionRows = Object.entries(admissions).map(([phone, a]) => {
+    const paper = paperByPhone[phone];
+    const reg = regByPhone[phone];
+    return {
+      phone,
+      // The name on the admission and the name typed into the test form are
+      // not always the same person's spelling of it. Both are kept: the
+      // registered one leads, because that is the name on the certificate.
+      name: (reg?.name as string) || a.name,
+      crm_name: a.name,
+      admitted_at: a.admitted_at,
+      program_fee: a.program_fee, collected_amount: a.collected_amount,
+      payment_status: a.payment_status, bd: a.bd,
+      registered_at: (reg?.registered_at as string) ?? null,
+      rank: paper ? paper.rank : null,
+      score: paper ? paper.score : null,
+      correct: paper ? paper.correct : null,
+      wrong: paper ? paper.wrong : null,
+      unanswered: paper ? paper.unanswered : null,
+      minutes_taken: paper ? paper.minutes_taken : null,
+      scholarship: paper ? paper.scholarship : null,
+      submitted_at: paper ? paper.submitted_at : null,
+      certificate_no: paper && paper.attempt_id
+        ? (certByAttempt[String(paper.attempt_id)] ?? null) : null,
+      sat_the_paper: !!paper,
+    };
+  }).sort((x, y) => (x.admitted_at < y.admitted_at ? 1 : -1));
   // Booked is what the student signed up for; collected is what has actually
   // landed. They are reported separately and never added together: the
   // collected figure runs from a ten per cent token to the whole fee
@@ -425,16 +474,6 @@ async function admin(body: Record<string, unknown>) {
   const regRows = withCrm(leads.data ?? []);
   const crmExisting = crmLinked
     ? regRows.filter((r) => r.crm_match === "existing").length : null;
-
-  // The certificate number for each paper, keyed by attempt. It is stored on
-  // the attempt and assigned once, so a certificate downloaded today and the
-  // same one downloaded in March carry the same id. The reporting view does
-  // not expose it, but it does expose attempt_id, which is enough to attach
-  // it here without changing the view.
-  const certByAttempt: Record<string, number> = {};
-  for (const a of att.data ?? []) {
-    if (a.id && a.certificate_no != null) certByAttempt[String(a.id)] = a.certificate_no as number;
-  }
 
   const sorted = [...scores].sort((a, b) => a - b);
   const pct = (p: number) =>
