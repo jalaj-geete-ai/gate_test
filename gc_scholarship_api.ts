@@ -766,6 +766,45 @@ async function status(body: Record<string, unknown>) {
     // redeploy; the page carries the same URL as a fallback.
     whatsapp_url: w.cfg.whatsapp_community_url ?? null,
   };
+
+  // Staged winners reveal for the current sitting. The top three are announced
+  // one rank at a time (Rank 1 at 12 PM, Rank 2 at 3 PM, Rank 3 at 6 PM IST);
+  // full marks and the answer key stay locked until results_visible_at (7 PM
+  // IST). Names only here -- no phone, no score -- and gated on server time so
+  // a device clock cannot pull a name forward.
+  const nowMs = w.now.getTime();
+  const podiumAt = [
+    w.cfg.podium_rank1_utc, w.cfg.podium_rank2_utc, w.cfg.podium_rank3_utc,
+  ].map((v) => Date.parse(v ?? ""));
+  let revealed = 0;
+  for (let i = 0; i < 3; i++) {
+    if (Number.isFinite(podiumAt[i]) && nowMs >= podiumAt[i]) revealed = i + 1;
+  }
+  const winners: Array<{ rank: number; name: string }> = [];
+  if (revealed > 0) {
+    const { data: top } = await db.from("scholarship_results_all")
+      .select("rank,name").eq("test_session", sessionKey(w.cfg))
+      .lte("rank", revealed).order("rank", { ascending: true });
+    const seen = new Set<number>();
+    for (const r of top ?? []) {
+      const rk = Number(r.rank);
+      if (rk < 1 || rk > revealed || seen.has(rk)) continue;
+      seen.add(rk);
+      winners.push({ rank: rk, name: String(r.name ?? "").trim() });
+    }
+  }
+  out.podium = {
+    revealed,
+    winners,
+    reveal_at: {
+      "1": w.cfg.podium_rank1_utc ?? null,
+      "2": w.cfg.podium_rank2_utc ?? null,
+      "3": w.cfg.podium_rank3_utc ?? null,
+    },
+    full_results_at: w.cfg.results_visible_utc ?? null,
+    full_ready: out.results_ready,
+  };
+
   const phone = clean(body.phone, 10);
   if (PHONE_RE.test(phone)) {
     const { data: lead } = await db
