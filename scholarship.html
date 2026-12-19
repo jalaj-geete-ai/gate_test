@@ -421,6 +421,10 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
 .rp-prize.win h4{color:#9A6B0E}
 .rp-prize.gift{background:#F1EDFB;border:1.5px solid #D8CDF2}
 .rp-prize.gift h4{color:#5B3FA8}
+.rp-prize.part{background:var(--brand-wash);border:1.5px solid var(--brand-pale);text-align:center}
+.rp-prize.part .part-ribbon{font-size:40px;display:block;margin-bottom:6px;line-height:1}
+.rp-prize.part h4{color:var(--brand-dark)}
+.rp-prize.part p{color:var(--text-2)}
 .rp-prize .shot{display:block;margin-top:11px;font-size:13.5px;color:#7A1020;font-weight:800}
 .rp-prize .validity{font-size:12px;color:var(--text-3);margin-top:10px}
 .btn-gift{background:#5B3FA8;color:#fff;width:100%;margin-top:12px}
@@ -912,7 +916,8 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
         <div><div class="n" style="color:var(--danger)" id="res-w">0</div><div class="l">Wrong</div></div>
         <div><div class="n" style="color:var(--text-3)" id="res-u">0</div><div class="l">Skipped</div></div>
       </div>
-      <button class="btn btn-primary" id="btn-download-key" style="width:100%">Download answer key with explanations</button>
+      <button class="btn btn-primary" id="btn-download-cert" style="width:100%;display:none">Download your Certificate of Participation</button>
+      <button class="btn btn-ghost" id="btn-download-key" style="width:100%;margin-top:10px">Download answer key with explanations</button>
     </div>
 
     <div class="next-steps" id="res-next"></div>
@@ -993,11 +998,14 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
   <h3 class="rp-name" id="rp-name"></h3>
   <div class="rp-scores">
     <div><div class="v" id="rp-score">&mdash;</div><div class="l">Marks / 120</div></div>
-    <div><div class="v r" id="rp-rank">&mdash;</div><div class="l">All India Rank</div></div>
+    <div id="rp-rank-cell"><div class="v r" id="rp-rank">&mdash;</div><div class="l">All India Rank</div></div>
   </div>
   <p class="rp-breakup" id="rp-breakup"></p>
   <div id="rp-prize"></div>
-  <div class="rp-actions"><button class="btn btn-primary" id="rp-key">Download answer key with explanations</button></div>
+  <div class="rp-actions">
+    <button class="btn btn-primary" id="rp-cert" style="display:none">Download your Certificate of Participation</button>
+    <button class="btn btn-ghost" id="rp-key">Download answer key with explanations</button>
+  </div>
 </div></div>
 
 <canvas id="confetti"></canvas>
@@ -1801,6 +1809,8 @@ function fetchResult(opts) {
     if (r.winners_announce_at) S.winnersAt = new Date(r.winners_announce_at).getTime();
     if (r.server_now) S.offset = new Date(r.server_now).getTime() - Date.now();
     if (r.name) S.name = r.name;
+    S.certificateNo = (r.certificate_no === null || r.certificate_no === undefined) ? null : r.certificate_no;
+    S.top3 = r.top3 === true;
 
     var first = (r.name || '').split(' ')[0];
     $('res-emoji').innerHTML = r.results_ready ? '&#128203;' : '&#127881;';
@@ -1808,7 +1818,7 @@ function fetchResult(opts) {
       ? 'Your result' + (first ? ', ' + first : '')
       : 'Congratulations' + (first ? ', ' + first : '') + '!';
     $('res-sub').textContent = r.results_ready
-      ? 'Here is how you scored. Download the full answer key with explanations below.'
+      ? 'Here is how you scored. Download your Certificate of Participation and the full answer key below.'
       : 'Your test has been submitted successfully. Your score and the answer key go live on Saturday, 19 December at 7:00 PM.';
     show('s-result');
     renderResultState(r.results_ready === true);
@@ -1825,11 +1835,12 @@ function fetchResult(opts) {
       $('res-c').textContent = r.correct || 0;
       $('res-w').textContent = r.wrong || 0;
       $('res-u').textContent = r.unanswered || 0;
+      $('btn-download-cert').style.display = '';
       S.lastResult = r;
       openResultPopup(r, true);
       $('res-next').innerHTML =
         '<div style="text-align:center"><button class="btn btn-primary" id="res-reopen" style="width:100%">'
-        + 'View my result &amp; scholarship</button>'
+        + 'View my result</button>'
         + '<p style="margin-top:14px">Winners are also announced in the Testbook Global WhatsApp community.</p></div>';
       var ro = $('res-reopen');
       if (ro) ro.addEventListener('click', function () { openResultPopup(S.lastResult, false); });
@@ -1903,59 +1914,130 @@ function downloadAnswerKey() {
   }
 }
 
-// The result popup: each student sees only their own marks, rank and offer.
+// Certificate of Participation. Like the answer key it downloads as a single
+// self-contained page: it opens offline, prints to a clean A4 landscape sheet,
+// and carries no dependency on us still being online. The serial is the
+// attempt's certificate_no, stable across downloads.
+function downloadCertificate() {
+  var name = (S.name || '').trim();
+  if (!name) { toast('Your name is not loaded yet. Please reopen your result.', true); return; }
+  var serial = (S.certificateNo === null || S.certificateNo === undefined)
+    ? '' : ('TBG-SCH-2026-' + String(S.certificateNo).padStart(5, '0'));
+
+  var html = '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<title>Certificate of Participation — ' + esc(name) + '</title><style>'
+    + '@page{size:A4 landscape;margin:0}'
+    + 'html,body{margin:0;padding:0}'
+    + 'body{font-family:Georgia,"Times New Roman",serif;background:#E8F1F4;color:#0B2A33;'
+    + '-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+    + '.sheet{width:1040px;max-width:96vw;margin:26px auto;background:#fff;'
+    + 'border:3px solid #0FA8C6;border-radius:6px;box-shadow:0 10px 40px rgba(11,42,51,.12);'
+    + 'padding:14px}'
+    + '.inner{border:1.5px solid #E0B64B;border-radius:4px;padding:42px 54px;text-align:center}'
+    + '.wm{font-family:Arial,Helvetica,sans-serif;font-weight:800;letter-spacing:.18em;'
+    + 'text-transform:uppercase;font-size:15px;color:#0B7E96}'
+    + '.rule{width:62px;height:3px;background:#E0B64B;margin:14px auto 0;border-radius:2px}'
+    + '.title{font-size:34px;margin:22px 0 2px;color:#0B2A33;letter-spacing:.01em}'
+    + '.subtitle{font-family:Arial,Helvetica,sans-serif;font-size:12px;letter-spacing:.14em;'
+    + 'text-transform:uppercase;color:#6B8A93}'
+    + '.lead{font-size:14px;color:#44616A;margin:30px 0 6px}'
+    + '.name{font-size:40px;color:#0FA8C6;margin:4px 0 6px;border-bottom:1.5px solid #E6EEF1;'
+    + 'display:inline-block;padding:0 26px 8px}'
+    + '.body{font-size:15px;line-height:1.7;color:#33535C;max-width:680px;margin:20px auto 0}'
+    + '.body b{color:#0B2A33}'
+    + '.foot{display:flex;justify-content:space-between;align-items:flex-end;margin-top:46px;'
+    + 'font-family:Arial,Helvetica,sans-serif;font-size:11.5px;color:#6B8A93;text-align:left}'
+    + '.foot .sig{text-align:center}'
+    + '.foot .sig .line{width:180px;border-top:1.5px solid #9DB4BB;margin-bottom:5px}'
+    + '.serial{letter-spacing:.04em}'
+    + '@media print{body{background:#fff}.sheet{margin:0;box-shadow:none;border-radius:0;'
+    + 'width:100%;max-width:none}}'
+    + '</style></head><body><div class="sheet"><div class="inner">'
+    + '<div class="wm">Testbook Global</div><div class="rule"></div>'
+    + '<div class="title">Certificate of Participation</div>'
+    + '<div class="subtitle">All India Nurse Scholarship Test</div>'
+    + '<div class="lead">This certificate is proudly presented to</div>'
+    + '<div class="name">' + esc(name) + '</div>'
+    + '<div class="body">for participating in the <b>All India Nurse Scholarship Test</b> conducted by '
+    + 'Testbook Global on <b>16 December 2026</b>, as part of the Nurses to Germany Programme. '
+    + 'We commend the dedication and effort shown throughout the test.</div>'
+    + '<div class="foot">'
+    + '<div><div>Date of issue</div><div><b>19 December 2026</b></div>'
+    + (serial ? ('<div style="margin-top:8px" class="serial">Certificate No. <b>' + esc(serial) + '</b></div>') : '')
+    + '</div>'
+    + '<div class="sig"><div class="line"></div>Testbook Global</div>'
+    + '</div></div></div></body></html>';
+
+  try {
+    var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'Certificate-of-Participation.html';
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  } catch (e) {
+    note('Download failed', 'Your browser blocked the download. Please try again from a laptop.', '&#9888;&#65039;');
+  }
+}
+
+// The result popup: each student sees only their own marks. The rank and the
+// 100% scholarship are shown only to the top 3; everyone else who sat the paper
+// sees an encouraging note and downloads a Certificate of Participation.
 function openResultPopup(r, fire) {
   if (!r) return;
   var prize = r.prize || {};
-  var kind = prize.kind;
+  var top3 = (r.top3 === true) || (prize.kind === 'full');
   var first = (r.name || '').split(' ')[0];
-  var winner = (kind === 'full' || kind === 'win50' || kind === 'offer60');
 
+  // Banner only ever shows for an announced 100% winner.
   var bimg = $('rp-banner');
-  if (kind === 'full' && prize.banner) {
+  if (top3 && prize.kind === 'full' && prize.banner) {
     bimg.onerror = function () { bimg.style.display = 'none'; };
     bimg.src = prize.banner; bimg.style.display = 'block';
   } else {
     bimg.style.display = 'none'; bimg.removeAttribute('src');
   }
 
-  $('rp-eyebrow').textContent = winner
+  $('rp-eyebrow').textContent = top3
     ? 'Congratulations' + (first ? ', ' + first : '') + '!'
     : 'Your result' + (first ? ', ' + first : '');
   $('rp-name').textContent = r.name || '';
   $('rp-score').textContent = (r.score === null || r.score === undefined) ? '—' : r.score;
-  $('rp-rank').textContent = (r.rank === null || r.rank === undefined) ? '—' : ('#' + r.rank);
+
+  // A rank is shown only to the top 3. Below that, no rank is shown at all.
+  var rankCell = $('rp-rank-cell');
+  if (top3) {
+    rankCell.style.display = '';
+    $('rp-rank').textContent = (r.rank === null || r.rank === undefined) ? '—' : ('#' + r.rank);
+  } else {
+    rankCell.style.display = 'none';
+  }
+
   $('rp-breakup').textContent =
     (r.correct || 0) + ' correct · ' + (r.wrong || 0) + ' wrong · ' + (r.unanswered || 0) + ' not answered';
 
-  var pr = $('rp-prize');
-  if (kind === 'full') {
-    pr.innerHTML = '<div class="rp-prize win"><h4>100% Scholarship &#127942;</h4>'
-      + '<p>Your entire Nurses to Germany Programme fee is waived. <b>Enrol within 3 days</b> of the announcement to claim it. '
-      + 'Our team will reach out on your registered number.</p></div>';
-  } else if (kind === 'win50') {
-    pr.innerHTML = '<div class="rp-prize win"><h4>You have won a &#8377;50,000 scholarship &#127942;</h4>'
-      + '<p>Your rank places you in <b>ranks 4&ndash;10</b>. &#8377;50,000 is taken off your listed Programme fee. '
-      + '<b>Enrol within 3 days</b> of the announcement to claim it.</p></div>';
-  } else if (kind === 'offer60') {
-    pr.innerHTML = '<div class="rp-prize offer">'
-      + '<span class="offer-crown">&#127941;</span>'
-      + '<h4>Congratulations! You have been selected</h4>'
-      + '<div class="offer-amount">&#8377;50,000 Scholarship</div>'
-      + '<p>Our counselling team has <b>personally selected you</b> for a &#8377;50,000 scholarship on the Nurses to Germany Programme.</p>'
-      + '<p><b>Our team will call you within 24 hours</b> on your registered number to confirm and activate it.</p>'
-      + '<p class="offer-note">&#128222; Keep your phone handy — we are reaching out soon.</p>'
-      + '</div>';
-  } else if (kind === 'gift30') {
-    pr.innerHTML = prize.claimed ? giftClaimedHtml() : giftOfferHtml();
-  } else {
-    pr.innerHTML = '';
-  }
+  $('rp-prize').innerHTML = top3
+    ? ('<div class="rp-prize win"><h4>100% Scholarship &#127942;</h4>'
+        + '<p>Your entire Nurses to Germany Programme fee is waived. <b>Enrol within 3 days</b> of the announcement to claim it. '
+        + 'Our team will reach out on your registered number.</p></div>')
+    : participationHtml();
+
+  // Everyone who sat the paper can download a Certificate of Participation.
+  var cert = $('rp-cert');
+  if (cert) cert.style.display = '';
 
   overlay('ov-result', true);
-  if (winner && fire) { try { CONFETTI.fire(); } catch (e) {} }
-  var gb = $('rp-gift');
-  if (gb) gb.addEventListener('click', claimGift);
+  if (top3 && fire) { try { CONFETTI.fire(); } catch (e) {} }
+}
+
+function participationHtml() {
+  return '<div class="rp-prize part">'
+    + '<span class="part-ribbon">&#127891;</span>'
+    + '<h4>You gave it a great shot!</h4>'
+    + '<p>You performed really well in the All India Nurse Scholarship Test, but the top 3 places were '
+    + 'extremely close and you did not make it into the top 3 this time. As a valued participant you have '
+    + 'earned a <b>Certificate of Participation</b> &mdash; download it below and keep it as a mark of your effort.</p></div>';
 }
 
 function giftOfferHtml() {
@@ -2240,6 +2322,8 @@ var PROCTOR = (function () {
 
 $('btn-download-key').addEventListener('click', downloadAnswerKey);
 $('rp-key').addEventListener('click', downloadAnswerKey);
+$('btn-download-cert').addEventListener('click', downloadCertificate);
+$('rp-cert').addEventListener('click', downloadCertificate);
 $('rp-close').addEventListener('click', function () { overlay('ov-result', false); });
 $('ov-result').addEventListener('click', function (e) { if (e.target === this) overlay('ov-result', false); });
 applyWaLinks();
