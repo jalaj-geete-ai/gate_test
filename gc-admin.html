@@ -47,6 +47,9 @@ input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--br
 .btn-dl{background:var(--ok);color:#fff}
 .btn-dl:hover{background:var(--ok-deep)}
 .btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.loading{opacity:1;cursor:wait}
+.btn.loading::before{content:"";width:14px;height:14px;border:2px solid rgba(255,255,255,.45);
+  border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;flex:0 0 auto}
 .gate .btn{width:100%;margin-top:14px;justify-content:center}
 .err{color:var(--danger);font-size:13px;margin-top:10px;display:none}
 .err.show{display:block}
@@ -1388,19 +1391,23 @@ function lock() {
 $('go').addEventListener('click', function () {
   var k = $('key').value.trim();
   if (!k) return;
-  $('go').disabled = true; $('gate-err').classList.remove('show');
+  var btn = $('go'), label = btn.textContent;
+  function restore() { btn.disabled = false; btn.textContent = label; btn.classList.remove('loading'); }
+  btn.disabled = true; btn.textContent = 'Loading\u2026'; btn.classList.add('loading');
+  $('gate-err').classList.remove('show');
   load(k).then(function (r) {
-    $('go').disabled = false;
     if (!r || !r.ok) {
+      restore();
       $('gate-err').textContent = (r && r.code === 'unauthorized')
         ? 'That password is not valid.' : ((r && r.message) || 'Could not connect.');
       $('gate-err').classList.add('show');
       return;
     }
     try { sessionStorage.setItem(SK, k); } catch (e) {}
+    restore();
     DATA = r; open_(); enrichAdmissions(); paintStats(); applyView();
   }).catch(function () {
-    $('go').disabled = false;
+    restore();
     $('gate-err').textContent = 'Could not reach the server.';
     $('gate-err').classList.add('show');
   });

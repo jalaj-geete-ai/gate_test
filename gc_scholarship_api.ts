@@ -179,19 +179,28 @@ async function crmLookup(phones: string[]): Promise<Record<string, CrmHit>> {
   if (!crmConfigured() || phones.length === 0) return out;
   const crm = createClient(CRM_URL, CRM_KEY, { auth: { persistSession: false } });
 
+  // The phone list goes into the query string, so it is sent in chunks: nine
+  // hundred numbers in one URL is past what the gateway accepts. The chunks are
+  // independent reads, so they go out together rather than one after another --
+  // with several hundred registrants that is the difference between the
+  // dashboard loading in a second or two and the operator watching a spinner.
+  // The BD-name lookup is independent too, so it rides alongside them.
+  const CHUNK = 120;
+  const slices: string[][] = [];
+  for (let i = 0; i < phones.length; i += CHUNK) slices.push(phones.slice(i, i + CHUNK));
+
+  const bdPromise = crm.from("v2_bd_members").select("id,name");
+  const chunkResults = await Promise.all(slices.map((slice) => {
+    const variants = slice.flatMap((p) => [p, "91" + p, "+91" + p]);
+    return crm.from("v2_leads").select("phone,assigned_bd,lead_status").in("phone", variants);
+  }));
+
   // assigned_bd is a uuid; the dashboard wants the person's name.
   const bdName: Record<string, string> = {};
-  const { data: bds } = await crm.from("v2_bd_members").select("id,name");
+  const { data: bds } = await bdPromise;
   for (const b of bds ?? []) bdName[String(b.id)] = String(b.name ?? "");
 
-  // The phone list goes into the query string, so it is sent in chunks: nine
-  // hundred numbers in one URL is past what the gateway accepts.
-  const CHUNK = 120;
-  for (let i = 0; i < phones.length; i += CHUNK) {
-    const slice = phones.slice(i, i + CHUNK);
-    const variants = slice.flatMap((p) => [p, "91" + p, "+91" + p]);
-    const { data, error } = await crm.from("v2_leads")
-      .select("phone,assigned_bd,lead_status").in("phone", variants);
+  for (const { data, error } of chunkResults) {
     if (error) throw new Error("crm: " + error.message);
     for (const r of data ?? []) {
       const bd = r.assigned_bd ? (bdName[String(r.assigned_bd)] || "unknown BD") : null;
@@ -249,15 +258,21 @@ async function crmAdmissions(
   if (!crmConfigured() || phones.length === 0) return out;
   const crm = createClient(CRM_URL, CRM_KEY, { auth: { persistSession: false } });
 
+  // Chunked like crmLookup, and for the same reason sent concurrently rather
+  // than in series: the chunks are independent reads.
   const CHUNK = 120;
-  for (let i = 0; i < phones.length; i += CHUNK) {
-    const slice = phones.slice(i, i + CHUNK);
+  const slices: string[][] = [];
+  for (let i = 0; i < phones.length; i += CHUNK) slices.push(phones.slice(i, i + CHUNK));
+  const chunkResults = await Promise.all(slices.map((slice) => {
     const variants = slice.flatMap((p) => [p, "91" + p, "+91" + p]);
-    const { data, error } = await crm.from("admissions")
+    return crm.from("admissions")
       .select("candidate_name,candidate_phone,admitted_at,program_fee,collected_amount,payment_status,bd_name")
       .in("candidate_phone", variants)
       .gte("admitted_at", since)
       .lt("admitted_at", until);
+  }));
+
+  for (const { data, error } of chunkResults) {
     if (error) throw new Error("crm admissions: " + error.message);
     for (const r of data ?? []) {
       // A rejected payment is a payment the finance team looked at and threw
@@ -378,12 +393,24 @@ async function admin(body: Record<string, unknown>) {
   for (const rows of [leads.data ?? [], results.data ?? [], integrity.data ?? []]) {
     for (const r of rows) if (r.phone) phoneSet.add(last10(String(r.phone)));
   }
+  // Both CRM reads -- the lead/BD lookup here and the admissions lookup below --
+  // hit the same other project and do not depend on each other, so they are
+  // started together and awaited where their results are first needed. On top
+  // of the per-lookup chunk parallelism this is what keeps the dashboard load
+  // to a couple of seconds rather than a dozen as the registrant list grows.
+  const cutoff = revenueCutoff(session);
+  const cutoffEnd = revenueCutoffEnd(session);
+  const leadPhones = (leads.data ?? []).map((r) => last10(String(r.phone ?? ""))).filter(Boolean);
+  const crmConfiguredNow = crmConfigured();
+  const crmLookupP = crmConfiguredNow ? crmLookup([...phoneSet]) : null;
+  const admissionsP = crmConfiguredNow ? crmAdmissions(leadPhones, cutoff, cutoffEnd) : null;
+
   let crm: Record<string, CrmHit> = {};
-  let crmLinked = crmConfigured();
+  let crmLinked = crmConfiguredNow;
   let crmError: string | null = crmLinked ? null : "CRM credentials are not set on this function.";
-  if (crmLinked) {
+  if (crmLookupP) {
     try {
-      crm = await crmLookup([...phoneSet]);
+      crm = await crmLookupP;
     } catch (e) {
       crmLinked = false;
       crmError = String((e as Error).message || e).slice(0, 200);
@@ -402,23 +429,16 @@ async function admin(body: Record<string, unknown>) {
   // Admissions, and what they were worth, among the people who registered for
   // THIS sitting. The lookup is keyed on the registration list rather than on
   // everyone the dashboard mentions, because "registered for the exam" is the
-  // condition being credited.
-  //
-  // It is wrapped separately from the lead lookup above so that a failure here
-  // blanks the two revenue cards and leaves the CRM columns working, rather
-  // than taking both down together.
-  const cutoff = revenueCutoff(session);
-  const cutoffEnd = revenueCutoffEnd(session);
+  // condition being credited. It was started alongside the lead lookup above
+  // and is awaited here; its own try/catch means a failure blanks only the two
+  // revenue cards and leaves the CRM columns working, rather than taking both
+  // down together.
   let admissions: Record<string, CrmAdmission> = {};
-  let revenueLinked = crmLinked;
-  let revenueError: string | null = crmLinked ? null : crmError;
-  if (crmLinked) {
+  let revenueLinked = crmConfiguredNow;
+  let revenueError: string | null = crmConfiguredNow ? null : crmError;
+  if (admissionsP) {
     try {
-      admissions = await crmAdmissions(
-        (leads.data ?? []).map((r) => last10(String(r.phone ?? ""))).filter(Boolean),
-        cutoff,
-        cutoffEnd,
-      );
+      admissions = await admissionsP;
     } catch (e) {
       revenueLinked = false;
       revenueError = String((e as Error).message || e).slice(0, 200);
