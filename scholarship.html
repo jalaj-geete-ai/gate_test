@@ -1950,6 +1950,7 @@ function downloadCertificate() {
     + '.foot{display:flex;justify-content:space-between;align-items:flex-end;margin-top:46px;'
     + 'font-family:Arial,Helvetica,sans-serif;font-size:11.5px;color:#6B8A93;text-align:left}'
     + '.foot .sig{text-align:center}'
+    + '.foot .sig svg{display:block;margin:0 auto 2px}'
     + '.foot .sig .line{width:180px;border-top:1.5px solid #9DB4BB;margin-bottom:5px}'
     + '.serial{letter-spacing:.04em}'
     + '@media print{body{background:#fff}.sheet{margin:0;box-shadow:none;border-radius:0;'
@@ -1967,7 +1968,20 @@ function downloadCertificate() {
     + '<div><div>Date of issue</div><div><b>19 December 2026</b></div>'
     + (serial ? ('<div style="margin-top:8px" class="serial">Certificate No. <b>' + esc(serial) + '</b></div>') : '')
     + '</div>'
-    + '<div class="sig"><div class="line"></div>Testbook Global</div>'
+    + '<div class="sig">'
+    + '<svg width="170" viewBox="0 0 300 82" fill="none" stroke="#17384a" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + '<g transform="rotate(-4 150 46)">'
+    + '<path d="M32,36 C41,25 57,27 53,36 C50,43 41,43 36,49 C30,56 37,65 49,61 C55,59 57,53 57,49"/>'
+    + '<path d="M61,26 C59,40 58,54 60,64 C61,54 65,45 72,46 C78,47 75,56 75,64"/>'
+    + '<path d="M82,48 C80,56 81,63 87,63 C92,63 94,55 94,48 C94,55 94,62 98,64"/>'
+    + '<path d="M103,28 C101,43 100,56 101,64 C103,55 107,47 113,49 C119,51 116,62 109,62 C105,62 104,59 104,57"/>'
+    + '<path d="M123,32 C121,45 120,57 121,64 C123,55 127,47 133,47 C139,47 136,56 136,64"/>'
+    + '<path d="M149,51 C143,49 140,55 142,61 C144,66 149,63 150,57 C150,51 149,50 150,55 C151,62 155,64 159,63"/>'
+    + '<path d="M163,51 C162,57 162,63 165,64 C166,57 169,51 173,52 C176,55 175,60 176,64 C177,58 180,52 184,53 C187,55 186,61 188,64"/>'
+    + '<path d="M212,30 C208,44 206,58 210,69 C225,69 235,53 229,40 C225,32 218,30 212,31"/>'
+    + '<circle cx="243" cy="65" r="2" fill="#17384a" stroke="none"/>'
+    + '</g></svg>'
+    + '<div class="line"></div>Testbook Global</div>'
     + '</div></div></div></body></html>';
 
   try {
