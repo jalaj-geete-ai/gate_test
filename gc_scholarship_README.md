@@ -398,23 +398,28 @@ the one who completed the test in less time takes the higher rank — this is
 stated in the test instructions, in the T&C the student ticks before starting,
 on the result screen and in the downloaded answer key.
 
+Duration only decides the **top 3**. From rank 4 down, students who share a
+mark **share a rank**: rank is the score tier, not the position, so everyone
+on the same score sits on the same rank (e.g. ninety-six students on 120, once
+the three fastest have taken ranks 1–3, all share rank 4). `scholarship_ranks`
+has always worked this way, and `scholarship_results_all` now matches it, so
+the admin leaderboard and the student result page can never disagree.
+
 A draw is only reached when two papers match on marks **and** on duration to
-the second. `scholarship_tie_groups` lists only those groups:
+the second — a tie even the duration rule cannot separate. `scholarship_tie_groups`
+lists those groups:
 
 ```sql
 select * from scholarship_tie_groups;   -- only groups still needing a draw
 select * from scholarship_results;      -- every student, ranked
 ```
 
-A group that straddles the top-3 cutoff needs a draw for both bands — e.g.
-four students on 116 at identical times occupying positions 2–5 means one of
-them misses the 100% band entirely.
-
-The rule changed on 19 Oct 2026, after the 18 Oct sitting. It did not move
-the 100% band (the three students on 110 held positions 1–3 either way); it
-replaced the 15-way draw on 105 for positions 5–19 with the six fastest
-taking the remaining ₹60,000 places. Students had accepted a T&C naming a
-lucky draw, so the wording above was updated in the same change.
+**Per-sitting scope.** The shared-rank-after-top-3 rule applies to the
+December 2026 sitting onward (`test_session > '2026-10-18'`). The 18 Oct 2026
+sitting is frozen on the rule it was announced under — every tie broken by
+duration, all the way down — because its ranks 4–10 were already awarded under
+a T&C the students accepted. `scholarship_results_all` branches on the sitting
+date to keep that history exactly as it was.
 
 ## Loading the real questions
 
@@ -529,10 +534,11 @@ select * from scholarship_lead_export;                      -- every lead, for t
 select * from scholarship_integrity order by strikes desc;  -- who to look at twice
 ```
 
-`scholarship_results` ranks on score, then on `duration_seconds` ascending.
-Students level on both share a rank and are labelled `LUCKY DRAW` with the
-positions at stake; everyone else is separated. `scholarship_lead_export`
-includes people who registered and never showed up — still leads worth calling.
+`scholarship_results` decides the top 3 on score then `duration_seconds`
+ascending; from rank 4 down, students on the same score share a rank (see
+**Tie-break** above). Only papers level on score **and** duration are labelled
+`LUCKY DRAW`. `scholarship_lead_export` includes people who registered and
+never showed up — still leads worth calling.
 
 ### Before go-live
 
