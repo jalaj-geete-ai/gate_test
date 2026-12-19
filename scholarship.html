@@ -387,6 +387,32 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
 .rp-scores .v.r{color:var(--accent-mute)}
 .rp-scores .l{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);margin-top:4px;font-weight:700}
 .rp-breakup{font-size:12.5px;color:var(--text-3);margin:0 0 15px}
+/* Staged top-3 reveal strip on the landing hero. Shows the winners' names
+   (name only — no marks) one rank at a time on results day. The hero sits on a
+   light photo, so this is a white card with dark text, like the prize cards. */
+.podium{max-width:560px;margin:24px auto 0;background:rgba(255,255,255,.96);
+  border:1px solid var(--border,#E2E8EC);border-radius:16px;padding:18px 18px 16px;
+  text-align:left;box-shadow:0 10px 30px rgba(15,38,46,.10)}
+.podium .pod-title{font-family:var(--ff-display);margin:0 0 12px;font-size:18px;
+  color:var(--brand-dark);text-align:center;letter-spacing:.2px}
+.podium .pod-list{display:flex;flex-direction:column;gap:8px}
+.pod-row{display:flex;align-items:center;gap:12px;padding:11px 13px;border-radius:11px;
+  background:#F4F7F9;border:1px solid #E6EDF0}
+.pod-row.revealed{background:#FFF7E2;border-color:#EBD9A8}
+.pod-row .pod-rank{font-family:var(--ff-display);font-size:18px;font-weight:800;
+  min-width:34px;color:var(--text-3)}
+.pod-row.revealed .pod-rank{color:#9A6B0E}
+.pod-row .pod-name{flex:1;font-size:15.5px;font-weight:700;color:var(--text)}
+.pod-row.revealed .pod-name{color:#0A3D4D}
+.pod-row.pending .pod-name{font-weight:500;color:var(--text-3);font-size:13.5px}
+.pod-row .pod-badge{font-size:11.5px;font-weight:800;color:#9A6B0E;
+  background:rgba(154,107,14,.12);border-radius:999px;padding:4px 9px;white-space:nowrap}
+.podium .pod-note{margin:13px 2px 0;font-size:12.5px;line-height:1.55;
+  color:var(--text-2);text-align:center}
+@media(max-width:560px){
+  .pod-row .pod-badge{display:none}
+  .pod-row .pod-name{font-size:14.5px}
+}
 .rp-prize{border-radius:14px;padding:16px;margin:0 0 14px;text-align:left}
 .rp-prize h4{font-family:var(--ff-display);margin:0 0 6px;font-size:17px}
 .rp-prize p{font-size:13px;line-height:1.55;margin:0;color:var(--text-2)}
@@ -501,7 +527,7 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
     <div class="wrap">
       <span class="pill">Scholarship Test · Wednesday 16 December 2026</span>
       <h1>Win a <em>100% scholarship</em><br>on your <span class="hl">Testbook Global</span> programme</h1>
-      <p class="sub">One 30-minute test. The top three performers get their entire programme fee waived; everyone who places in ranks 4 to 10 gets ₹50,000 off. Winners announced Saturday, 19 December at 12 PM.</p>
+      <p class="sub">One 30-minute test. The top three performers get their entire programme fee waived; everyone who places in ranks 4 to 10 gets ₹50,000 off. On Saturday, 19 December the top 3 ranks are revealed on this page one at a time — 12 PM, 3 PM and 6 PM — and the complete results and answer key go live at 7 PM.</p>
 
       <div class="prizes">
         <div class="prize gold">
@@ -523,6 +549,8 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
         <div class="cd-box"><div class="n" id="cd-s">--</div><div class="l">Seconds</div></div>
       </div>
       <div class="cd-caption" id="cd-caption">Test opens Wednesday, 16 December 2026 at 6:00 PM IST</div>
+
+      <div class="podium" id="podium" style="display:none"></div>
 
       <div class="hero-check" id="hero-check" style="display:none">
         <button class="btn btn-ghost" id="btn-open-check">Already taken the test? Check your result &rarr;</button>
@@ -566,7 +594,7 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
         <p class="fineprint" id="reg-done-sub" style="margin-top:14px"></p>
         <div class="wa-card" style="margin-bottom:4px">
           <h4>Stay connected on WhatsApp</h4>
-          <p>All updates about the test, plus your result and the scholarship winners on Saturday, 19 December at 12 PM, go out in our community.</p>
+          <p>All updates about the test go out in our community. On Saturday, 19 December the top 3 ranks are revealed on the test page from 12 PM, and the complete results and answer key go live there at 7 PM.</p>
           <a class="btn btn-wa wa-link" target="_blank" rel="noopener noreferrer">Join the community</a>
         </div>
       </div>
@@ -589,8 +617,8 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
         <li class="warn"><b>Stay on the test tab.</b> Leaving the tab for more than 10 seconds is a strike. <b>Three strikes and your paper is submitted automatically.</b> Refreshing or leaving the test also submits it.</li>
         <li class="warn"><b>Copy, paste and right-click are disabled</b> for the duration, and the session is monitored and logged.</li>
         <li><b>Use a stable connection.</b> Your answers save to our servers continuously, so a refresh will not lose your work — but the clock keeps running.</li>
-        <li><b>Results:</b> your marks and the full answer key with explanations <b>will be released on Saturday, 19 December 2026 at 12:00 PM</b>.</li>
-        <li><b>Winners will be announced on Saturday, 19 December 2026 at 12:00 PM in our WhatsApp community.</b> Join the community so you do not miss the announcement.</li>
+        <li><b>Top 3 ranks:</b> revealed on this page one at a time on <b>Saturday, 19 December 2026</b> — Rank 1 at 12:00 PM, Rank 2 at 3:00 PM and Rank 3 at 6:00 PM.</li>
+        <li><b>Complete results:</b> your marks and the full answer key with explanations <b>go live for everyone on Saturday, 19 December 2026 at 7:00 PM</b>. Join the community so you do not miss the announcement.</li>
         <li><b>How ranks are decided.</b> The higher score ranks higher. The top three positions are split by time &mdash; if students tie on the top scores, whoever finished faster ranks higher. From rank 4 down, everyone on the same marks shares the same rank and time plays no part.</li>
       </ul>
     </div>
@@ -785,8 +813,8 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
     <div class="tc">
       <h4>Terms &amp; conditions</h4>
       <ul>
-        <li>Your marks and the answer key with explanations <b>will be released on Saturday, 19 December 2026 at 12:00 PM</b>.</li>
-        <li><b>Winners will be announced on Saturday, 19 December 2026 at 12:00 PM in the Testbook Global WhatsApp community.</b> Joining the community is how you receive the announcement.</li>
+        <li>The top 3 ranks are revealed on the test page one at a time on <b>Saturday, 19 December 2026</b> — Rank 1 at 12:00 PM, Rank 2 at 3:00 PM and Rank 3 at 6:00 PM.</li>
+        <li>Your marks and the answer key with explanations <b>go live for everyone on Saturday, 19 December 2026 at 7:00 PM</b>. Joining the community is how you stay up to date.</li>
         <li>Scholarships are awarded on marks. <b>The top three positions are split by time</b> &mdash; where students tie on the top scores, whoever finished in less time ranks higher. <b>From rank 4 down, students on the same marks share the same rank</b> and time plays no part.</li>
         <li>The top 3 receive a 100% scholarship, and <b>every student who places in ranks 4&ndash;10 receives ₹50,000</b> off the programme fee.</li>
         <li>One attempt per mobile number. Attempts found to breach the integrity rules may be disqualified.</li>
@@ -860,16 +888,16 @@ footer.site{background:var(--primary);color:#9DC4CE;text-align:center;padding:26
       <div class="keybox">
         <div class="keybox-l">Score &amp; answer key release in</div>
         <div class="keybox-cd" id="res-cd">--:--:--</div>
-        <div class="keybox-t" id="res-cd-at">Saturday, 19 December 2026, 12:00 PM</div>
+        <div class="keybox-t" id="res-cd-at">Saturday, 19 December 2026, 7:00 PM</div>
       </div>
     </div>
 
     <div class="wa-card wa-hero" id="res-wa">
       <div class="wa-ring">&#128172;</div>
-      <h4>Winners will be announced on WhatsApp</h4>
-      <p>Your score, the answer key and the <b>scholarship winners</b> will all be announced on
-         <b>Saturday, 19 December 2026 at 12:00 PM</b> in the Testbook Global WhatsApp community.<br>
-         Join now so you do not miss it.</p>
+      <h4>Results are revealed in stages today</h4>
+      <p>The <b>top 3 ranks</b> are revealed on the test page one at a time &mdash; Rank 1 at 12:00 PM, Rank 2 at 3:00 PM and Rank 3 at 6:00 PM. Your own <b>score and the full answer key</b> go live at
+         <b>Saturday, 19 December 2026 at 7:00 PM</b>.<br>
+         Join the community so you do not miss it.</p>
       <a class="btn btn-wa wa-link" target="_blank" rel="noopener noreferrer">Join the community</a>
     </div>
 
@@ -1109,6 +1137,69 @@ function applyStatus(st) {
   if (st.whatsapp_url) { WA_URL = st.whatsapp_url; applyWaLinks(); }
   if (st.lead_id) { S.leadId = st.lead_id; S.name = st.name; }
   paintPhase(st.attempt_status);
+  renderPodium(st.podium);
+}
+
+function escHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// Time of day in IST, e.g. "12:00 PM", from a UTC timestamp.
+function istTime(iso) {
+  var t = Date.parse(iso);
+  if (!isFinite(t)) return '';
+  return new Date(t).toLocaleTimeString('en-IN',
+    { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
+    .replace(/\s*am$/i, ' AM').replace(/\s*pm$/i, ' PM');
+}
+
+// The staged top-3 reveal on the landing hero. Names only -- the marks and the
+// answer key stay behind the 7 PM gate. What is shown is decided entirely by
+// the server (st.podium.revealed / winners), so changing a device clock cannot
+// pull a name forward: an untouched name is served as a pending row here.
+function renderPodium(p) {
+  var box = $('podium');
+  if (!box) return;
+  if (!p || !p.reveal_at) { box.style.display = 'none'; return; }
+
+  var now = serverNow();
+  var r1 = Date.parse(p.reveal_at['1']);
+  var fullAt = Date.parse(p.full_results_at);
+  var fullReady = !!p.full_ready || (isFinite(fullAt) && now >= fullAt);
+  // Visible from twelve hours before the first reveal through the day of the
+  // announcement; once the full results are live the result-check flow below
+  // takes over, but the final three names stay up.
+  var show = (p.revealed || 0) > 0 || (isFinite(r1) && now >= r1 - 12 * 3600 * 1000);
+  if (!show) { box.style.display = 'none'; return; }
+
+  var names = {};
+  (p.winners || []).forEach(function (w) { names[w.rank] = w.name; });
+
+  var rows = [1, 2, 3].map(function (rk) {
+    var at = p.reveal_at[String(rk)];
+    if ((p.revealed || 0) >= rk && names[rk]) {
+      return '<div class="pod-row revealed"><span class="pod-rank">#' + rk + '</span>'
+        + '<span class="pod-name">' + escHtml(names[rk]) + '</span>'
+        + '<span class="pod-badge">100% Scholarship</span></div>';
+    }
+    return '<div class="pod-row pending"><span class="pod-rank">#' + rk + '</span>'
+      + '<span class="pod-name">Revealing at ' + (at ? istTime(at) : 'soon') + ' IST</span></div>';
+  }).join('');
+
+  var note = fullReady
+    ? 'The complete results and answer key are now live \u2014 check yours below.'
+    : 'The top 3 ranks are revealed one at a time \u2014 Rank 1 at '
+      + istTime(p.reveal_at['1']) + ', Rank 2 at ' + istTime(p.reveal_at['2'])
+      + ', Rank 3 at ' + istTime(p.reveal_at['3'])
+      + '. The complete results and answer key for everyone go live at '
+      + (isFinite(fullAt) ? istTime(p.full_results_at) : '7:00 PM') + ' today.';
+
+  box.innerHTML = '<h3 class="pod-title">&#127942; Top 3 \u2014 Scholarship Winners</h3>'
+    + '<div class="pod-list">' + rows + '</div>'
+    + '<p class="pod-note">' + note + '</p>';
+  box.style.display = 'block';
 }
 
 function paintPhase(attemptStatus) {
@@ -1137,7 +1228,7 @@ function paintPhase(attemptStatus) {
       // The test is over, so the same clock turns around and runs down to the
       // result announcement instead of sitting frozen at zero.
       $('cd-caption').textContent = 'This scholarship test is now closed. '
-        + 'Results and winners will be announced on Saturday, 19 December at 12:00 PM in our WhatsApp community.';
+        + 'The top 3 ranks are revealed here from 12:00 PM today, and the complete results and answer key go live at 7:00 PM.';
       tickCountdown();
     }
   }
@@ -1151,8 +1242,8 @@ function paintPhase(attemptStatus) {
     // email, which nothing in this build sends — and it contradicted the
     // community card sitting directly beneath it.
     $('reg-done-sub').textContent =
-      'Your score, the answer key and the scholarship winners will all be announced on '
-      + 'Saturday, 19 December 2026 at 12:00 PM in our WhatsApp community.';
+      'On Saturday, 19 December 2026 the top 3 ranks are revealed on this page from 12:00 PM, '
+      + 'and your score and the full answer key go live for everyone at 7:00 PM.';
   }
 }
 
@@ -1639,7 +1730,7 @@ function showSubmitted(r, reason, title, msg) {
     || (reason === 'manual' ? 'Congratulations' + (first ? ', ' + first : '') + '!'
                             : 'Your test has been submitted');
   $('res-sub').textContent = msg
-    || 'Your test has been submitted successfully. Your score and the answer key will be released on Saturday, 19 December.';
+    || 'Your test has been submitted successfully. Your score and the answer key go live on Saturday, 19 December at 7:00 PM.';
 
   show('s-result');
   renderResultState(r.results_ready === true);
@@ -1653,8 +1744,9 @@ function renderResultState(ready) {
   $('res-marks').style.display   = ready ? 'block' : 'none';
   $('res-next').innerHTML =
     '<b>What happens next</b><br>'
-    + 'Your score, the answer key and the winners <b>will all be announced on '
-    + 'Saturday, 19 December 2026 at 12:00 PM</b> in our WhatsApp community. '
+    + 'The <b>top 3 ranks</b> are revealed on the test page one at a time today &mdash; '
+    + 'Rank 1 at 12:00 PM, Rank 2 at 3:00 PM and Rank 3 at 6:00 PM. '
+    + 'Your own <b>score and the full answer key go live at 7:00 PM</b> on Saturday, 19 December 2026. '
     + 'The <b>top 3 receive a 100% scholarship</b> and <b>every student in ranks 4&ndash;10 receives ₹50,000</b> off their programme fee.<br><br>'
     + 'Scholarships are decided on marks. The <b>top three positions are split by time</b>; '
     + 'from <b>rank 4 down, students on the same marks share the same rank</b> and time plays no part.<br><br>'
@@ -1717,7 +1809,7 @@ function fetchResult(opts) {
       : 'Congratulations' + (first ? ', ' + first : '') + '!';
     $('res-sub').textContent = r.results_ready
       ? 'Here is how you scored. Download the full answer key with explanations below.'
-      : 'Your test has been submitted successfully. Your score and the answer key will be released on Saturday, 19 December.';
+      : 'Your test has been submitted successfully. Your score and the answer key go live on Saturday, 19 December at 7:00 PM.';
     show('s-result');
     renderResultState(r.results_ready === true);
 
@@ -1795,7 +1887,7 @@ function downloadAnswerKey() {
     + '<br>' + (m.correct || 0) + ' correct · ' + (m.wrong || 0) + ' wrong · ' + (m.unanswered || 0) + ' not answered'
     + '<br><span style="font-size:13px;color:#475569">Marking: +4 correct, −1 wrong, 0 unanswered</span></div>'
     + body
-    + '<footer>Winners will be announced on Saturday, 19 December 2026 at 12:00 PM in the Testbook Global WhatsApp community. '
+    + '<footer>Results for the All India Nurse Scholarship Test were released on Saturday, 19 December 2026. '
     + 'Ranks are decided on marks; the top three positions are split by time, and from rank 4 down students on the same marks share the same rank.'
     + '</footer></body></html>';
 
