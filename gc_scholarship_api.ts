@@ -1273,37 +1273,28 @@ async function result(body: Record<string, unknown>) {
     }
   }
 
-  // Prize band -> what the result popup offers. `win50` is a wire identifier
-  // shared by three places that must agree: the `band` the `scholarship_ranks`
-  // view returns, the `kind` sent from here, and the branch that renders it on
-  // the page. Change one without the others and ranks 4-10 silently get no
-  // prize at all, so renaming it means a view migration, this file and a page
-  // deploy together. (`offer60` still carries the old amount in its name: it
-  // is the counselling team's hand-picked offer rather than a rank band, and
-  // renaming it is the same three-way change.)
-  let prize: Record<string, unknown> | null = null;
-  if (band === "top3") {
-    prize = { kind: "full", banner };
-  } else if (band === "win50") {
-    prize = { kind: "win50" };
-  } else if (band === "participant") {
-    const { data: toff } = await db.from("scholarship_team_offers")
-      .select("phone").eq("phone", ph).maybeSingle();
-    if (toff) {
-      prize = { kind: "offer60" };
-    } else {
-      const { data: claimed } = await db.from("scholarship_gift_claims")
-        .select("phone").eq("phone", ph).maybeSingle();
-      prize = { kind: "gift30", claimed: !!claimed };
-    }
-  }
+  // Only the top 3 are shown a rank and the 100% scholarship now. Everyone else
+  // who sat the paper is a participant: no rank, no rank-based offer, just a
+  // Certificate of Participation they download from the result popup. So the
+  // rank number and the rank band are withheld from non-top-3 responses (not
+  // merely hidden on the page), and the former win50/offer60/gift30 offers are
+  // no longer sent. `top3` is the single flag the page gates its two result
+  // layouts on; `band === "top3"` is the server's own source of truth for it.
+  const top3 = band === "top3";
+  const prize: Record<string, unknown> | null = top3 ? { kind: "full", banner } : null;
 
   return json({
     ...base,
     score: dScore, correct: dCorrect, wrong: dWrong,
     unanswered: dUnans, duration_seconds: att.duration_seconds,
     status: att.status, submitted_at: att.submitted_at,
-    rank, band, prize,
+    rank: top3 ? rank : null,
+    band: top3 ? band : null,
+    top3,
+    prize,
+    // Serial for the participation certificate, assigned once per attempt and
+    // stable across downloads. Null only if this attempt never got one.
+    certificate_no: att.certificate_no ?? null,
     answer_key: key,
   });
 }
